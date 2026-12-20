@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>lily – Erst die Stimme, dann das Gesicht</title>
+  <meta name="description" content="Voice-first Dating: Ihr hört euch zuerst nur. Swipen beide nach rechts, gehen die Kameras an.">
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23000'/%3E%3Cpath d='M16 26s-9-5.6-11-11c-1.4-3.8 1-7.5 4.8-7.5 2.6 0 4.3 1.4 6.2 3.6 1.9-2.2 3.6-3.6 6.2-3.6 3.8 0 6.2 3.7 4.8 7.5-2 5.4-11 11-11 11z' fill='%23ff6fa8'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+  <!-- ============ Start ============ -->
+  <section class="screen active" id="screen-start">
+    <div class="start">
+      <div class="start-copy">
+        <h1 class="logo">lily</h1>
+        <p class="tagline">Erst die Stimme.<br>Dann das Gesicht.</p>
+        <ol class="how">
+          <li><span>1</span>Ihr hört euch nur – der Bildschirm bleibt schwarz.</li>
+          <li><span>2</span>Spielt Karten, stellt euch Fragen, lernt euch kennen.</li>
+          <li><span>3</span>Swipen beide nach rechts, gehen die Kameras an.</li>
+        </ol>
+      </div>
+
+      <form class="profile-form" id="profile-form" autocomplete="off">
+        <div class="row">
+          <label class="field grow">
+            <span>Vorname</span>
+            <input name="name" maxlength="20" required placeholder="z. B. Mira">
+          </label>
+          <label class="field age">
+            <span>Alter</span>
+            <input name="age" type="number" inputmode="numeric" min="18" max="99" required placeholder="18+">
+          </label>
+        </div>
+
+        <fieldset class="field">
+          <legend>Ich bin</legend>
+          <div class="segmented">
+            <label><input type="radio" name="gender" value="w" required><span>Frau</span></label>
+            <label><input type="radio" name="gender" value="m"><span>Mann</span></label>
+            <label><input type="radio" name="gender" value="d"><span>Divers</span></label>
+          </div>
+        </fieldset>
+
+        <fieldset class="field">
+          <legend>Ich möchte kennenlernen</legend>
+          <div class="segmented">
+            <label><input type="radio" name="seeking" value="w" required><span>Frauen</span></label>
+            <label><input type="radio" name="seeking" value="m"><span>Männer</span></label>
+            <label><input type="radio" name="seeking" value="all"><span>Alle</span></label>
+          </div>
+        </fieldset>
+
+        <label class="check">
+          <input type="checkbox" name="adult" required>
+          <span>Ich bin mindestens 18 und gehe respektvoll mit anderen um.</span>
+        </label>
+
+        <button type="submit" class="btn primary block" id="btn-start">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+          Mikrofon an &amp; loslegen
+        </button>
+        <p class="hint">Deine Kamera bleibt aus, bis ihr beide nach rechts swipt.</p>
+      </form>
+    </div>
+  </section>
+
+  <!-- ============ Suche ============ -->
+  <section class="screen" id="screen-search">
+    <div class="search">
+      <div class="pulse" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
+      <p class="search-title">Wir suchen jemanden für dich …</p>
+      <p class="search-sub"><span id="online-count">–</span> online</p>
+      <button class="btn ghost" id="btn-cancel">Abbrechen</button>
+    </div>
+  </section>
+
+  <!-- ============ Anruf ============ -->
+  <section class="screen" id="screen-call">
+    <div class="call">
+      <div class="stage" id="stage">
+        <header class="topbar">
+          <span class="logo small">lily</span>
+          <span class="timer" id="call-timer">00:00</span>
+          <button class="icon-btn" id="btn-report" title="Person melden" aria-label="Person melden">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h12l-2.5 4L17 12H5"/></svg>
+          </button>
+        </header>
+
+        <div class="card-zone">
+          <div class="partner-card" id="partner-card">
+            <canvas id="voice-canvas" aria-hidden="true"></canvas>
+            <video id="remote-video" playsinline autoplay></video>
+            <div class="stamp like">LIKE</div>
+            <div class="stamp nope">WEITER</div>
+            <div class="partner-info">
+              <div class="partner-name"><span id="partner-name">…</span><span class="age" id="partner-age"></span></div>
+              <div class="partner-status" id="partner-status">Verbinde …</div>
+            </div>
+            <video id="local-video" playsinline autoplay muted></video>
+          </div>
+        </div>
+
+        <p class="like-hint" id="like-hint" hidden></p>
+
+        <div class="controls">
+          <button class="round nope" id="btn-nope" title="Weiter (←)" aria-label="Weiter zur nächsten Person">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+          <button class="round small" id="btn-mute" title="Stummschalten" aria-label="Mikrofon stummschalten">
+            <svg class="i-on" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+            <svg class="i-off" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16"/></svg>
+          </button>
+          <button class="round small" id="btn-cam" title="Kamera aus" aria-label="Kamera umschalten" hidden>
+            <svg class="i-on" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg>
+            <svg class="i-off" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3zM3 3l18 18"/></svg>
+          </button>
+          <button class="round like" id="btn-like" title="Gefällt mir (→)" aria-label="Nach rechts swipen">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M12 20.5s-7.6-4.7-9.5-9.6C1.2 7.5 3.4 4 7 4c2.1 0 3.6 1.1 5 3 1.4-1.9 2.9-3 5-3 3.6 0 5.8 3.5 4.5 6.9-1.9 4.9-9.5 9.6-9.5 9.6z"/></svg>
+          </button>
+          <button class="round end" id="btn-end" title="Auflegen" aria-label="Auflegen" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M2.5 14.5C7.6 9.8 16.4 9.8 21.5 14.5l-2.6 2.8-3.4-1.6.2-2.9a11 11 0 0 0-7.4 0l.2 2.9-3.4 1.6z"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <aside class="side">
+        <nav class="tabs" role="tablist">
+          <button class="tab active" data-tab="games" role="tab">Spiele</button>
+          <button class="tab" data-tab="chat" role="tab">Chat <span class="dot" id="chat-dot" hidden></span></button>
+        </nav>
+        <div class="panel active" id="panel-games"></div>
+        <div class="panel" id="panel-chat">
+          <ul class="chat-list" id="chat-list">
+            <li class="chat-empty">Kein Mikro zur Hand? Hier könnt ihr auch schreiben.</li>
+          </ul>
+          <form class="chat-form" id="chat-form">
+            <input id="chat-input" maxlength="500" placeholder="Nachricht schreiben …" autocomplete="off">
+            <button class="btn primary small">Senden</button>
+          </form>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ============ Overlays ============ -->
+  <div class="overlay match" id="match-overlay" hidden>
+    <div class="match-box">
+      <svg class="match-heart" viewBox="0 0 24 24" aria-hidden="true">
+        <defs>
+          <linearGradient id="heart-grad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#ff6fa8"/>
+            <stop offset="1" stop-color="#b48cff"/>
+          </linearGradient>
+        </defs>
+        <path fill="url(#heart-grad)" stroke="none" d="M12 20.5s-7.6-4.7-9.5-9.6C1.2 7.5 3.4 4 7 4c2.1 0 3.6 1.1 5 3 1.4-1.9 2.9-3 5-3 3.6 0 5.8 3.5 4.5 6.9-1.9 4.9-9.5 9.6-9.5 9.6z"/>
+      </svg>
+      <h2>Es ist ein Match!</h2>
+      <p id="match-text">Ihr habt beide nach rechts geswipt. Eure Kameras gehen jetzt an.</p>
+    </div>
+  </div>
+
+  <div class="overlay" id="ended-overlay" hidden>
+    <div class="dialog">
+      <h2 id="ended-title">Anruf beendet</h2>
+      <p id="ended-text"></p>
+      <button class="btn primary block" id="btn-again">Neue Person finden</button>
+      <button class="btn ghost block" id="btn-home">Zur Startseite</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="color-overlay" hidden>
+    <div class="dialog">
+      <h3>Welche Farbe wünschst du dir?</h3>
+      <div class="color-grid">
+        <button class="swatch c-rose" data-color="rose">Rosé</button>
+        <button class="swatch c-sky" data-color="sky">Himmel</button>
+        <button class="swatch c-mint" data-color="mint">Minze</button>
+        <button class="swatch c-sun" data-color="sun">Sonne</button>
+      </div>
+      <button class="btn ghost block" data-color="">Abbrechen</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="report-overlay" hidden>
+    <form class="dialog" id="report-form">
+      <h3>Person melden</h3>
+      <p>Die Person wird gemeldet und du wirst sofort mit jemand Neuem verbunden.</p>
+      <div class="reasons">
+        <label><input type="radio" name="reason" value="Beleidigend" required> Beleidigend oder belästigend</label>
+        <label><input type="radio" name="reason" value="Unangemessen"> Unangemessene Inhalte</label>
+        <label><input type="radio" name="reason" value="Minderjährig"> Wirkt minderjährig</label>
+        <label><input type="radio" name="reason" value="Fake/Spam"> Fake oder Spam</label>
+        <label><input type="radio" name="reason" value="Sonstiges"> Sonstiges</label>
+      </div>
+      <button class="btn danger block" type="submit">Melden &amp; weiter</button>
+      <button class="btn ghost block" type="button" id="btn-report-cancel">Abbrechen</button>
+    </form>
+  </div>
+
+  <div class="overlay" id="media-overlay" hidden>
+    <div class="dialog">
+      <h3 id="media-title">Kein Mikrofon</h3>
+      <p id="media-text"></p>
+      <button class="btn primary block" id="btn-retry-mic">Noch mal versuchen</button>
+      <button class="btn ghost block" id="btn-demo">Demo-Modus (Testton statt Mikrofon)</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <audio id="remote-audio" autoplay></audio>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
