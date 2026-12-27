@@ -1,0 +1,33 @@
+/* Rechtsseiten und Meldungen */
+:root { color-scheme: dark; --accent: #ff6fa8; --muted: #a89fb2; --line: rgba(255, 255, 255, .12); }
+* { box-sizing: border-box; }
+body { margin: 0; background: #000; color: #f6f0f7; font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 720px; margin: 0 auto; padding: 32px 22px 48px; overflow-wrap: anywhere; }
+.logo { font: italic 600 40px/1 Georgia, serif; color: var(--accent); text-decoration: none; }
+h1, h2, h3 { font-family: Georgia, serif; font-weight: 600; line-height: 1.25; }
+h1 { font-size: 30px; margin: 28px 0 12px; }
+h2 { font-size: 21px; margin: 32px 0 8px; }
+h3 { font-size: 18px; margin: 0; }
+a { color: var(--accent); }
+.quiet { color: var(--muted); font-size: 14px; }
+ul { padding-left: 22px; }
+li { margin: 6px 0; }
+mark { background: #ffc44d; color: #1a0612; padding: 1px 6px; border-radius: 5px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 10px 10px 0; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 600; }
+footer { max-width: 720px; margin: 0 auto; padding: 18px 22px 40px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 8px 20px; }
+article { margin: 16px 0; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: #0e0c11; }
+article.done { opacity: .55; }
+article p { margin: 6px 0; }
+blockquote { margin: 10px 0; padding-left: 12px; border-left: 3px solid var(--accent); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+button { font: inherit; font-size: 14px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: #17141c; color: inherit; cursor: pointer; }
+@media (max-width: 560px) {
+  table, tbody, tr, td { display: block; }
+  tr:first-child { display: none; }
+  tr { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  td { padding: 2px 0; border: 0; }
+  td:first-child { font-weight: 600; }
+  td:last-child { color: var(--muted); }
+}

@@ -11,7 +11,8 @@
     "android:sync": "node scripts/android.mjs sync",
     "android:open": "node scripts/android.mjs open",
     "android:run": "node scripts/android.mjs run",
-    "android:apk": "node scripts/android.mjs apk"
+    "android:apk": "node scripts/android.mjs apk",
+    "android:store": "node scripts/android.mjs store"
   },
   "engines": {
     "node": ">=18"

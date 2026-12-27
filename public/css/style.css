@@ -10,6 +10,7 @@
   --accent-2: #b48cff;
   --grad: linear-gradient(135deg, #ff6fa8 0%, #b48cff 100%);
   --like: #ff4f8b;
+  --heart: #ff4f8b; /* wie --like, das in der Karte die Swipe-Stärke ist */
   --nope: #a7a2b0;
   --danger: #ff5a5a;
 
@@ -175,6 +176,14 @@ body::before {
 .server-state.blocked { color: var(--danger); }
 .server-state.blocked::before { background: var(--danger); }
 
+.start-foot { display: grid; gap: 12px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 13px; }
+.start-foot nav, .start-foot div { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 6px; }
+.start-foot a, .start-foot button, .link-btn {
+  padding: 8px; border: 0; background: none; color: var(--muted); font-size: 13px;
+  text-decoration: underline; text-underline-offset: 3px;
+}
+.start-foot a:hover, .start-foot button:hover, .link-btn:hover { color: var(--text); }
+
 /* ============ Suche ============ */
 .search { height: 100%; display: grid; place-content: center; justify-items: center; gap: 10px; text-align: center; padding: 24px; }
 .pulse { position: relative; width: 160px; height: 160px; margin-bottom: 26px; }
@@ -235,7 +244,7 @@ body::before {
   position: absolute; top: 34px; padding: 6px 14px; border: 3px solid; border-radius: 10px;
   font: 800 26px/1 var(--font); letter-spacing: .08em; pointer-events: none;
 }
-.stamp.like { left: 26px; color: var(--like); transform: rotate(-14deg); opacity: var(--like); }
+.stamp.like { left: 26px; color: var(--heart); transform: rotate(-14deg); opacity: var(--like); }
 .stamp.nope { right: 26px; color: var(--nope); transform: rotate(14deg); opacity: var(--nope); }
 
 .like-hint {
@@ -318,8 +327,8 @@ body::before {
 .gt-icon.whoami svg { width: 30px; height: 30px; }
 .gt-icon.dice { background: linear-gradient(145deg, #fff, #e4d9ea); }
 .gt-icon.dice svg { width: 46px; height: 46px; fill: #1a0612; stroke: none; }
-.gt-icon.chess { background: #86669b; }
-.gt-icon.chess svg { width: 44px; height: 44px; }
+.gt-icon.chess-icon { background: #86669b; }
+.gt-icon.chess-icon svg { width: 44px; height: 44px; transform: translate(.6px, -.5px); } /* der Springer ist nicht mittig gezeichnet */
 .gt-icon.mill { position: relative; background: #2b1f36; }
 .gt-icon.mill svg { stroke-width: 4; }
 
@@ -554,6 +563,13 @@ body::before {
 .dialog h2 { font-size: 28px; }
 .dialog h3 { font-size: 22px; }
 .dialog p { margin: 0 0 6px; color: var(--muted); }
+.dialog .check a { color: var(--accent); }
+.dialog textarea {
+  width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--bg); outline: none; resize: none;
+}
+.dialog textarea:focus { border-color: var(--accent); }
+.overlay.solid { background: var(--bg); backdrop-filter: none; z-index: 30; }
 .reasons { display: grid; gap: 8px; margin-bottom: 6px; }
 .reasons label { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); cursor: pointer; }
 .reasons input { accent-color: var(--accent); }
@@ -577,6 +593,40 @@ body::before {
   opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ============ Die andere Person hat geliked ============ */
+.liked-you {
+  position: absolute; top: 16px; left: 16px; right: 16px; z-index: 1; width: fit-content; margin: 0 auto;
+  display: flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px;
+  background: var(--heart); color: #fff; font-weight: 600; font-size: 14px; line-height: 1.25;
+  box-shadow: 0 6px 30px rgba(255, 79, 139, .55); pointer-events: none; animation: zoom .5s cubic-bezier(.2, 1.4, .4, 1);
+}
+.liked-you svg { flex: none; width: 18px; height: 18px; animation: beat 1.2s ease-in-out infinite; }
+.partner-card.liked-by { border-color: var(--heart); animation: glow 1.8s ease-in-out infinite; }
+@keyframes glow {
+  0%, 100% { box-shadow: 0 0 0 1px var(--heart), 0 0 18px rgba(255, 79, 139, .35); }
+  50% { box-shadow: 0 0 0 3px var(--heart), 0 0 48px rgba(255, 79, 139, .7); }
+}
+.round.wanted { background: rgba(255, 79, 139, .2); border-color: var(--heart); animation: beat 1.2s ease-in-out infinite; }
+
+/* ============ Gespeicherte Chats ============ */
+.badge { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--like); color: #fff; font: 700 12px/20px var(--font); text-align: center; }
+.dialog.chats { width: min(460px, 100%); height: min(680px, 100%); display: flex; flex-direction: column; gap: 0; padding: 0; overflow: hidden; }
+.chats-head { display: flex; align-items: center; gap: 4px; padding: 10px; border-bottom: 1px solid var(--line); }
+.chats-head h3 { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.icon-btn.armed { background: var(--danger); color: #fff; }
+.contacts { list-style: none; margin: 0; padding: 8px; flex: 1; overflow-y: auto; }
+.contacts button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px; border: 0; border-radius: 14px; background: none; text-align: left; }
+.contacts button:hover { background: var(--surface-2); }
+.contacts i { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--grad); color: #1a0612; font: 600 20px/1 var(--serif); }
+.contacts span { flex: 1; min-width: 0; }
+.contacts b, .contacts small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.contacts small { color: var(--muted); font-size: 13px; }
+.contacts em { flex: none; }
+.contacts .chat-empty { padding: 40px 20px; text-align: center; color: var(--muted); font-size: 14px; }
+#saved-list .them { align-self: flex-start; }
+.chat-list small { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
+.dialog .chat-note { margin: 0; padding: 14px 18px; border-top: 1px solid var(--line); text-align: center; font-size: 14px; }
 
 /* ============ Mobil ============ */
 @media (max-width: 900px) {

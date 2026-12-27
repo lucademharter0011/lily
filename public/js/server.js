@@ -10,11 +10,15 @@ export { isNativeApp };
 const KEY = 'lily.server';
 
 // Beim Bauen der App trägt scripts/android.mjs die Adresse in app-config.js ein.
+// In der Fassung für den Play Store steht sie fest, dort gibt es nichts einzustellen.
+export const isStoreApp = isNativeApp && window.LILY_STORE === true;
+
 // Ohne Eintrag: Aus dem Android-Emulator erreicht man den eigenen PC unter 10.0.2.2.
 export const DEFAULT_APP_SERVER = window.LILY_SERVER || 'http://10.0.2.2:3000';
 
 export function serverBase() {
   if (!isNativeApp) return location.origin;
+  if (isStoreApp) return DEFAULT_APP_SERVER;
   return localStorage.getItem(KEY) || DEFAULT_APP_SERVER;
 }
 

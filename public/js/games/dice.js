@@ -44,7 +44,7 @@ function sheetHtml(s, name) {
 }
 
 export default {
-  title: 'Kniffel',
+  title: 'Würfelpoker',
   icon: `<span class="gt-icon dice">${dieSvg(5)}</span>`,
   info: 'Dreimal würfeln, Pasch, Straße oder Fünfling sammeln und eintragen.',
   over: (s) => Boolean(s.result),

@@ -26,16 +26,20 @@ kennenlernen. Erst wenn **beide** nach rechts swipen, gehen die Kameras an.
      Nein oder Erraten. Bei Nein wechselt die Reihe.
    - **Dies oder Das** – beide wählen heimlich, dann wird aufgedeckt. Am Ende seht
      ihr, wie oft ihr gleich gewählt habt.
-   - **Kniffel** – fünf Würfel, drei Würfe, 13 Felder: Pasch, Straße, Volles
+   - **Würfelpoker** – fünf Würfel, drei Würfe, 13 Felder: Pasch, Straße, Volles
      Haus, Fünfling und Bonus ab 63 Punkten.
    - **Schach** – mit allen Regeln (Rochade, en passant, Umwandlung, Patt,
      Stellungswiederholung, 50 Züge). Mögliche Züge werden angezeigt.
    - **Mühle** – setzen, ziehen und mit drei Steinen springen.
 4. **Swipe** die Karte (oder nutze die Buttons bzw. ← / →):
    - **Links** – weiter zur nächsten Person.
-   - **Rechts** – Like. Die andere Person erfährt davon nichts. Swipt sie auch nach
-     rechts: **Match** – beide Kameras gehen an.
-5. Außerdem: Chat, Stummschalten, Kamera aus/an nach dem Match, Person melden.
+   - **Rechts** – Like. Die andere Person sieht sofort, dass du sie magst und wartest.
+     Swipt sie auch nach rechts: **Match** – beide Kameras gehen an.
+   - **Nach dem Match noch einmal rechts** – der Chat bleibt gespeichert, und die nächste
+     Person kommt. Behält die andere Person ihn auch, könnt ihr euch unter „Deine Chats“
+     weiter schreiben. **Links** – nächste Person, ohne Chat.
+5. Außerdem: Chat, Stummschalten, Kamera aus/an nach dem Match, Person melden oder
+   blockieren (auch noch direkt nach dem Gespräch).
 
 ## Starten
 
@@ -127,8 +131,19 @@ einen Knopf, der direkt die Android-Einstellungen der App öffnet.
 - lily braucht Android 8 oder neuer und „Android System WebView“ ab Version 108
   (Ende 2022). Ist sie älter, erklärt eine Hinweisseite, was zu aktualisieren ist.
 
-**Für den Play Store** braucht es noch einen signierten Release-Build (Android Studio:
-*Build → Generate Signed App Bundle*) und einen Server mit HTTPS und TURN (siehe „Server ins Internet bringen“).
+### Für den Play Store
+
+```powershell
+npm run android:store
+```
+
+Das baut `store/lily.aab` zum Hochladen und dieselbe App als `store/lily-store-test.apk` zum
+Ausprobieren. Die Store-Fassung kennt nur den Server im Internet, erlaubt nur https und zeigt
+weder Server-Feld noch Demo-Modus. Was in der Play Console zu tun ist, steht in
+[store/ANLEITUNG.md](store/ANLEITUNG.md).
+
+Beim ersten Mal entsteht der Signaturschlüssel in `lily-schluessel` im Benutzerordner (anderer
+Ort: `LILY_KEYS`). Er liegt absichtlich nicht im Projekt. **Unbedingt sichern.**
 
 ## Konfiguration
 
@@ -138,6 +153,9 @@ einen Knopf, der direkt die Android-Einstellungen der App öffnet.
 | `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | –         | Schlüssel für TURN von Cloudflare. lily holt sich damit jede Stunde neue Zugangsdaten |
 | `ICE_SERVERS`      | Google-STUN                | Statt Cloudflare: eigene JSON-Liste von STUN/TURN-Servern |
 | `RELAY_ONLY`       | aus                        | `1`: Gespräche laufen nur über TURN, niemand sieht die IP-Adresse der anderen Person. Ohne TURN hat es keine Wirkung |
+| `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `CONTACT_EMAIL` | – | Angaben für Impressum, Datenschutz, Regeln und Kinderschutz. Zeilen der Anschrift mit `\|` trennen |
+| `ADMIN_PASSWORD`   | –                          | Passwort für `/moderation`, mindestens 12 Zeichen. Ohne gibt es die Seite nicht |
+| `DATA_DIR`         | –                          | Ordner, in dem Meldungen und Sperren dauerhaft liegen. Ohne sind sie nach einem Neustart weg |
 | `SKIP_COOLDOWN_MS` | `600000` (10 Min.)         | Wie lange man jemanden nach „weiter“ nicht wieder trifft |
 | `LILY_SERVER`      | dieser PC, Port 3000       | Nur beim Bauen der Android-App: Server-Adresse, die in die App kommt |
 
@@ -151,45 +169,62 @@ Gespräche sind verschlüsselt.
 
 **1. TURN-Schlüssel bei Cloudflare**
 
-1. Auf <https://dash.cloudflare.com> ein Konto anlegen.
+1. Auf <https://dash.cloudflare.com> ein Konto anlegen. Cloudflare verlangt dafür eine
+   Zahlungsart, auch wenn nichts fällig wird.
 2. Links **Realtime → TURN Server** öffnen und einen Schlüssel erstellen.
-3. Schlüssel-ID und Geheimnis notieren. Das Geheimnis zeigt Cloudflare nur einmal. Es
-   gehört nie in den Code oder auf GitHub.
+3. Schlüssel-ID und API-Token (das Geheimnis) notieren. Den Token zeigt Cloudflare nur
+   einmal und versteckt ihn hinter Punkten, deshalb das Kopier-Symbol benutzen. Er ist
+   110 Zeichen lang und beginnt mit `k1`. Er gehört nie in den Code oder auf GitHub.
 
 **2. Server bei Render**
 
 1. Auf <https://dashboard.render.com> mit dem GitHub-Konto anmelden, dem lily gehört.
-2. **New → Blueprint** wählen und das Repo `lily` verbinden. Render liest dann
-   `render.yaml`.
+2. **New → Blueprint** wählen und unten bei **Public Git Repository** die Adresse des Repos
+   eintragen. Render liest dann `render.yaml`.
 3. Bei `TURN_KEY_ID` und `TURN_KEY_API_TOKEN` die Werte aus Schritt 1 eintragen.
 4. **Deploy Blueprint** drücken. Danach zeigt Render die Adresse
    (`https://….onrender.com`).
 
 Im Log steht „mit TURN, IP-Adressen verborgen“, wenn alles passt. Steht dort „nur STUN“,
-stimmen die Schlüssel nicht. Ändern kann man sie bei Render unter *Environment*.
+fehlt ein Wert. Bei „Cloudflare antwortet mit 401“ ist einer falsch. Ändern kann man sie
+bei Render unter *Environment*.
 
 **3. App auf die neue Adresse umstellen** (PowerShell)
 
 ```powershell
-$env:LILY_SERVER = 'https://….onrender.com'; npm run android:apk
+$env:LILY_SERVER = 'https://lily-dating.onrender.com'; npm run android:apk
 ```
 
 **Gut zu wissen**
 
-- Jeder neue Stand auf `main` geht automatisch online. Laufende Gespräche brechen dabei
-  ab, die Leute landen wieder in der Suche.
+- lily läuft unter <https://lily-dating.onrender.com>. Einen neuen Stand von `main` bringt
+  bei Render **Manual Deploy → Deploy latest commit** online. Von selbst geht das erst,
+  wenn das GitHub-Konto bei Render verbunden ist. Laufende Gespräche brechen dabei ab, die
+  Leute landen wieder in der Suche.
 - Der kostenlose Render-Plan schläft nach 15 Minuten ohne Besucher ein und braucht dann
   etwa eine Minute. Für echten Betrieb in `render.yaml` einen bezahlten Plan eintragen.
 - Bei Cloudflare sind 1.000 GB im Monat frei, danach kostet jedes GB 0,05 Dollar
   (Stand Dezember 2026).
-- Der Server hält alles im Speicher, also nur **eine** Instanz laufen lassen. Meldungen
-  stehen nur im Log und gehen nicht in eine Datenbank.
-- Vor dem Start mit Fremden fehlen noch Datenschutzerklärung, Impressum, dauerhaft
-  gespeicherte Meldungen und Sperren.
+- Der Server hält alles im Speicher, also nur **eine** Instanz laufen lassen. Dauerhaft
+  gespeichert werden nur Meldungen und Sperren, und das nur mit `DATA_DIR` (bei Render:
+  bezahlter Plan mit Festplatte, siehe `render.yaml`).
+- Vor dem Start mit Fremden bei Render `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `CONTACT_EMAIL`
+  und `ADMIN_PASSWORD` eintragen.
 
 **Was den Server schützt:** Kaputte Nachrichten beenden ihn nicht, wer ihn mit Nachrichten
 flutet, wird getrennt, TURN-Zugangsdaten bekommen nur zwei gerade verbundene Personen, und
 Sicherheits-Header verhindern fremde Skripte und das Einbetten in andere Seiten.
+
+## Sicherheit für die Leute
+
+- **Zustimmung:** Beim ersten Start fragt lily nach Mindestalter, Regeln und der Nutzung von
+  Geschlecht und Vorlieben. Ändern sich die Texte wesentlich, `CONSENT_VERSION` in
+  `public/js/safety.js` erhöhen, dann fragt lily erneut.
+- **Blockieren:** Jedes Gerät hat eine Kennung, der Server kennt nur ihren Hash. Die Liste der
+  Blockierten liegt auf dem eigenen Gerät, mit Kürzeln, die für jeden anders sind.
+- **Melden:** Meldungen landen unter `/moderation`, dort kann man Leute sperren. Melden drei
+  verschiedene Geräte dieselbe Person innerhalb einer Woche, ist sie einen Tag gesperrt.
+- **Texte:** Datenschutz, Regeln, Kinderschutz und Impressum liegen in `server/pages/`.
 
 ## Aufbau
 
@@ -198,12 +233,14 @@ server/
   index.js          HTTP + WebSocket (Express, ws), liefert public/ aus
   lobby.js          Warteschlange, Matching nach Vorlieben, Swipes, Weiterleitung
   ice.js            STUN/TURN-Server, holt Zugangsdaten bei Cloudflare
+  moderation.js     Meldungen, Rückmeldungen und Sperren
+  pages.js, pages/  Datenschutz, Regeln, Kinderschutz, Impressum, Meldungen bearbeiten
   games/            Spiel-Logik auf dem Server (niemand sieht fremde Karten)
     cards.js        Kartenduell
     questions.js    Fragen
     thisorthat.js   Dies oder Das
     whoami.js       Wer bin ich?
-    dice.js         Kniffel
+    dice.js         Würfelpoker
     chess.js        Schach
     mill.js         Mühle
 android/            Android-App (Capacitor), Icon und Berechtigungen
@@ -211,7 +248,9 @@ android/            Android-App (Capacitor), Icon und Berechtigungen
     CallService*.java       hält Gespräche im Hintergrund am Leben
     LocalNetworkPlugin.java Erlaubnis fürs lokale Netz (Android 17+)
     AudioRoutePlugin.java   Erlaubnis fürs Bluetooth-Headset (Android 12+)
-    AppSettingsPlugin.java  öffnet die Android-Einstellungen von lily
+    AppSettingsPlugin.java  Android-Einstellungen von lily, Kennung fürs Blockieren
+  app/src/release/          Unterschiede der Store-Fassung
+store/              Texte, Bilder und Anleitung für den Play Store
 render.yaml         Bauplan für den Server im Internet (Render)
 scripts/android.mjs Baut die App und trägt die Server-Adresse ein
 capacitor.config.json
@@ -228,7 +267,8 @@ public/
   js/visualizer.js  Stimm-Visualisierung
   js/swipe.js       Swipe-Geste
   js/games.js       Spiele-Oberfläche (Auswahl, Kartenduell, Fragen, Dies oder Das)
-  js/games/         Oberfläche von Wer bin ich?, Kniffel, Schach und Mühle
+  js/games/         Oberfläche von Wer bin ich?, Würfelpoker, Schach und Mühle
+  js/safety.js      Zustimmung, Melden, Blockieren, Daten löschen
   js/profile.js     Prompts schreiben (Startseite) und anzeigen (Anruf)
 test/               Tests für Matching, Spiele und Server (node:test)
 ```
@@ -241,7 +281,7 @@ entscheidet der Server: nur wenn beide geliked haben, bekommen beide das Signal.
 
 **Prompts:** Sie liegen nur im Browser bzw. in der App (`localStorage`) und gehen beim
 Beitreten an den Server, der sie kürzt, säubert und nur an die verbundene Person
-weitergibt. Wird jemand gemeldet, stehen die Prompts mit in der Meldung im Server-Log.
+weitergibt. Wird jemand gemeldet, stehen die Prompts mit in der Meldung.
 Neue Vorschläge kommen in `public/js/profile.js` (`PROMPTS`), neue Fragen in
 `server/games/questions.js` (`CATEGORIES`), neue Figuren für „Wer bin ich?“ in
 `server/games/whoami.js` (`CATEGORIES`).

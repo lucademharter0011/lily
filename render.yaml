@@ -12,7 +12,7 @@ services:
     buildCommand: npm ci --omit=dev
     startCommand: node server/index.js
     healthCheckPath: /health
-    # Jeder neue Stand auf main geht automatisch online.
+    # Neuer Stand auf main geht online, sobald GitHub bei Render verbunden ist.
     autoDeployTrigger: commit
     envVars:
       - key: NODE_VERSION
@@ -25,3 +25,20 @@ services:
         sync: false
       - key: TURN_KEY_API_TOKEN
         sync: false
+      # Angaben für Impressum, Datenschutz und Kinderschutz. Nicht hier eintragen, sondern
+      # bei Render, denn dieses Repo ist öffentlich. Zeilen der Anschrift mit | trennen.
+      - key: OPERATOR_NAME
+        sync: false
+      - key: OPERATOR_ADDRESS
+        sync: false
+      - key: CONTACT_EMAIL
+        sync: false
+      # Passwort für /moderation. Render denkt sich eines aus, es steht dann unter Environment.
+      - key: ADMIN_PASSWORD
+        generateValue: true
+    # Meldungen und Sperren dauerhaft speichern. Geht nur mit einem bezahlten Plan, deshalb
+    # auskommentiert. Dazu oben unter envVars DATA_DIR mit dem Wert /data ergänzen.
+    # disk:
+    #   name: lily-daten
+    #   mountPath: /data
+    #   sizeGB: 1

@@ -5,7 +5,9 @@ import { VoiceVisualizer } from './visualizer.js';
 import { attachSwipe } from './swipe.js';
 import { GamesPanel } from './games.js';
 import { PromptEditor, renderPartnerProfile } from './profile.js';
-import { isNativeApp, serverBase, setServerBase, wsUrl, localNetworkAllowed } from './server.js';
+import { setupChats } from './chats.js';
+import { deviceId, blockedRefs, hasConsent, setupSafety, showBanned } from './safety.js';
+import { isNativeApp, isStoreApp, serverBase, setServerBase, wsUrl, localNetworkAllowed } from './server.js';
 import { nativePlugin, callService, prepareAudioRoute, openAppSettings } from './native.js';
 
 const params = new URLSearchParams(location.search);
@@ -15,13 +17,17 @@ const DEFAULT_ICE = [{ urls: 'stun:stun.l.google.com:19302' }];
 
 const state = {
   demo: params.has('demo'),
+  device: null,
   profile: null,
   mic: null,
   camTrack: null,
   call: null,
   partner: null,
+  lastCall: null, // { call, name, ref } – auch nach dem Auflegen noch meldbar
   remoteVideoTrack: null,
   liked: false,
+  likedBy: false, // die andere Person hat schon geliked
+  chatLog: [], // Chat des laufenden Gesprächs, falls er gespeichert wird
   matched: false,
   searching: false,
   muted: false,
@@ -82,7 +88,9 @@ async function connect({ askLocalNetwork = false } = {}) {
     clearTimeout(slow);
     reconnectDelay = 500;
     setServerState('ok');
-    if (state.searching) send({ type: 'join', profile: state.profile });
+    send({ type: 'identify', device: state.device, blocked: blockedRefs(), chats: chats.ids() });
+    chats.resend();
+    if (state.searching) join();
   };
   socket.onmessage = (e) => {
     if (ws !== socket) return;
@@ -159,8 +167,12 @@ function reconnect() {
 const isConnected = () => ws && ws.readyState === WebSocket.OPEN;
 
 function send(msg) {
-  if (isConnected()) ws.send(JSON.stringify(msg));
+  if (!isConnected()) return false;
+  ws.send(JSON.stringify(msg));
+  return true;
 }
+
+const join = () => send({ type: 'join', profile: state.profile, device: state.device, blocked: blockedRefs() });
 
 // Server-Einstellung (nur in der App sichtbar)
 const serverBox = $('#server-box');
@@ -186,7 +198,7 @@ function setServerState(s) {
 }
 
 if (isNativeApp) {
-  serverBox.hidden = false;
+  serverBox.hidden = isStoreApp;
   serverInput.value = serverBase();
   $('#btn-net-settings').addEventListener('click', openAppSettings);
   $('#btn-app-settings').addEventListener('click', openAppSettings);
@@ -223,6 +235,9 @@ function handle(msg) {
     case 'liked':
       onLiked();
       break;
+    case 'partner-liked':
+      onPartnerLiked();
+      break;
     case 'match':
       onMatch();
       break;
@@ -231,6 +246,12 @@ function handle(msg) {
       break;
     case 'chat':
       addChat(msg.text, 'them');
+      break;
+    case 'chat:active':
+    case 'chat:msg':
+    case 'chat:delivered':
+    case 'chat:gone':
+      chats.handle(msg);
       break;
     case 'game:state':
       games.update(msg);
@@ -242,7 +263,18 @@ function handle(msg) {
       toast(msg.message);
       break;
     case 'reported':
-      toast('Danke für deine Meldung. Wir verbinden dich mit jemand Neuem.');
+      toast(`Danke, wir prüfen das. ${msg.name || 'Die Person'} begegnet dir nicht mehr.`, 4500);
+      break;
+    case 'blocked':
+      toast(`${msg.name} ist blockiert und begegnet dir nicht mehr.`);
+      break;
+    case 'feedback:ok':
+      toast('Danke! Deine Nachricht ist angekommen.');
+      break;
+    case 'banned':
+      teardownCall();
+      goHome();
+      showBanned(msg.until);
       break;
     case 'error':
       toast(msg.message);
@@ -261,12 +293,13 @@ const visualizer = new VoiceVisualizer(el.canvas, {
 
 const swipe = attachSwipe(el.card, {
   canSwipe: (dir) => {
-    if (!state.call || state.matched) return false;
-    if (dir === 'right') return !state.liked;
+    if (!state.call) return false;
+    if (dir === 'right') return state.matched || !state.liked;
     return true;
   },
   onLeft: () => skipPartner(),
-  onRight: () => send({ type: 'swipe', dir: 'right' }),
+  rightLeaves: () => state.matched,
+  onRight: () => (state.matched ? keepPartner() : send({ type: 'swipe', dir: 'right' })),
 });
 
 const games = new GamesPanel($('#panel-games'), {
@@ -306,7 +339,7 @@ el.form.addEventListener('submit', async (e) => {
   };
   localStorage.setItem('lily.profile', JSON.stringify(basics));
   state.profile = { ...basics, prompts: promptEditor.value() }; // Prompts speichert der Editor selbst
-  if (isNativeApp && !isConnected()) {
+  if (isNativeApp && !isStoreApp && !isConnected()) {
     serverBox.open = true;
     toast('Keine Verbindung zum lily-Server. Prüfe unten die Server-Adresse.', 4500);
     return;
@@ -346,7 +379,7 @@ $('#btn-demo').addEventListener('click', () => {
 function startSearch() {
   state.searching = true;
   showScreen('search');
-  send({ type: 'join', profile: state.profile });
+  join();
 }
 
 $('#btn-cancel').addEventListener('click', () => {
@@ -365,8 +398,12 @@ function goHome() {
 // ---------- Anruf ----------
 function onPaired(msg) {
   teardownCall();
+  chats.close(); // sonst liefe das neue Gespräch unbemerkt dahinter
   state.searching = false;
   state.partner = msg.partner;
+  state.lastCall = { call: msg.call, name: msg.partner.name, age: msg.partner.age, ref: msg.ref };
+  $('#btn-report-last').textContent = `${msg.partner.name} melden oder blockieren`;
+  $('#btn-report-last').hidden = false;
   state.liked = false;
   state.matched = false;
 
@@ -375,9 +412,6 @@ function onPaired(msg) {
   setStatus('Verbinde …');
   el.card.className = 'partner-card';
   el.likeHint.hidden = true;
-  el.btnLike.classList.remove('active');
-  el.btnLike.hidden = false;
-  el.btnNope.hidden = false;
   el.btnCam.hidden = true;
   el.btnEnd.hidden = true;
   resetChat();
@@ -473,14 +507,13 @@ function onTrack(track) {
 function onStateChange(s) {
   if (s === 'connected') {
     visualizer.connected = true;
-    if (state.matched) setStatus(MATCH_STATUS, 'love');
-    else setStatus(state.liked ? 'Du hast ♥ gegeben' : 'Nur Stimme · Kamera aus', state.liked ? 'love' : 'ok');
+    showLikeStatus();
   } else if (s === 'failed') {
     visualizer.connected = false;
     setStatus('Verbindung fehlgeschlagen');
     toast(state.call && state.call.wasConnected
       ? 'Die Verbindung ist abgebrochen und kam nicht zurück.'
-      : 'Keine direkte Verbindung möglich. Für echte Nutzer braucht der Server einen TURN-Server.', 6000);
+      : 'Es kam keine Verbindung zustande. Versuch es mit der nächsten Person.', 6000);
   } else if (s === 'disconnected') {
     visualizer.connected = false;
     setStatus('Verbindung wackelt …');
@@ -494,6 +527,30 @@ function setStatus(text, kind = '') {
   el.partnerStatus.className = `partner-status ${kind}`;
 }
 
+function showLikeStatus() {
+  if (state.matched) setStatus(MATCH_STATUS, 'love');
+  else if (state.likedBy) setStatus(`${state.partner.name} wartet auf dein ♥`, 'love');
+  else if (state.liked) setStatus('Du hast ♥ gegeben', 'love');
+  else setStatus('Nur Stimme · Kamera aus', 'ok');
+}
+
+function onPartnerLiked() {
+  if (!state.call || state.matched) return;
+  state.likedBy = true;
+  $('#liked-you-text').textContent = `${state.partner.name} mag dich und wartet auf dein ♥`;
+  $('#liked-you').hidden = false;
+  el.card.classList.add('liked-by');
+  el.btnLike.classList.add('wanted');
+  showLikeStatus();
+}
+
+function clearPartnerLike() {
+  state.likedBy = false;
+  $('#liked-you').hidden = true;
+  el.card.classList.remove('liked-by');
+  el.btnLike.classList.remove('wanted');
+}
+
 function onLiked() {
   state.liked = true;
   el.btnLike.classList.add('active');
@@ -502,12 +559,20 @@ function onLiked() {
   el.likeHint.hidden = false;
 }
 
+// Nach dem Match bedeutet „rechts“: Chat behalten
+function setLikeMeaning(keeps) {
+  el.btnLike.classList.remove('active');
+  el.btnLike.title = keeps ? 'Chat behalten und weiter (→)' : 'Gefällt mir (→)';
+  el.btnLike.setAttribute('aria-label', keeps ? 'Chat behalten und weiter' : 'Nach rechts swipen');
+  $('#stamp-right').textContent = keeps ? 'BEHALTEN' : 'LIKE';
+}
+
 async function onMatch() {
   state.matched = true;
-  el.likeHint.hidden = true;
-  el.card.classList.add('no-swipe');
-  el.btnLike.hidden = true;
-  el.btnNope.hidden = true;
+  clearPartnerLike();
+  setLikeMeaning(true);
+  el.likeHint.textContent = '→ Chat behalten und weiter · ← nächste Person';
+  el.likeHint.hidden = false;
   el.btnCam.hidden = false;
   el.btnEnd.hidden = false;
   setStatus(MATCH_STATUS, 'love');
@@ -571,11 +636,49 @@ function skipPartner() {
   showScreen('search');
 }
 
+// Noch einmal nach rechts: Chat speichern, dann kommt die nächste Person.
+function keepPartner() {
+  if (!state.call) return;
+  if (!send({ type: 'keep', call: state.lastCall.call })) {
+    toast('Keine Verbindung. Versuch es bitte gleich noch einmal.');
+    return;
+  }
+  chats.add(state.lastCall, state.chatLog);
+  toast(`Chat gespeichert. Behält ${state.partner.name} ihn auch, könnt ihr weiterschreiben.`, 4500);
+  teardownCall();
+  state.searching = true; // der Server reiht uns automatisch neu ein
+  showScreen('search');
+}
+
+function closeKeep(keep) {
+  $('#keep-overlay').hidden = true;
+  const { call } = state.lastCall;
+  if (keep) {
+    chats.add(state.lastCall, state.chatLog);
+    send({ type: 'chat:join', chat: call });
+    toast(`Chat mit ${state.lastCall.name} gespeichert.`);
+  } else {
+    send({ type: 'chat:leave', chat: call });
+  }
+  startSearch();
+}
+$('#btn-keep').addEventListener('click', () => closeKeep(true));
+$('#btn-keep-no').addEventListener('click', () => closeKeep(false));
+
 function onPartnerLeft(msg) {
+  if (!state.call) {
+    // Beide haben im selben Moment gewischt: Der Server hat uns noch nicht eingereiht.
+    if (state.searching) join();
+    return;
+  }
   const name = state.partner ? state.partner.name : 'Die Person';
   const wasMatch = msg.wasMatch || state.matched;
   teardownCall();
-  if (wasMatch) {
+  if (msg.reason === 'kept') {
+    $('#keep-title').textContent = `${name} möchte in Kontakt bleiben`;
+    $('#keep-text').textContent = `${name} hat euren Chat behalten. Behältst du ihn auch, könnt ihr euch weiter schreiben.`;
+    $('#keep-overlay').hidden = false;
+  } else if (wasMatch && msg.reason !== 'skipped') {
     showEnded('Anruf beendet', `${name} hat aufgelegt. Schön, dass ihr euch kennengelernt habt!`);
   } else {
     toast(msg.reason === 'skipped' ? `${name} ist weitergezogen. Wir suchen jemand Neues.` : `${name} ist nicht mehr da. Wir suchen jemand Neues.`);
@@ -584,6 +687,7 @@ function onPartnerLeft(msg) {
 }
 
 function showEnded(title, text) {
+  $('#btn-report-ended').hidden = false;
   $('#ended-title').textContent = title;
   $('#ended-text').textContent = text;
   $('#ended-overlay').hidden = false;
@@ -598,6 +702,9 @@ function teardownCall() {
   state.remoteVideoTrack = null;
   state.matched = false;
   state.liked = false;
+  clearPartnerLike();
+  setLikeMeaning(false);
+  $('#match-overlay').hidden = true;
   el.remoteAudio.srcObject = null;
   el.remoteVideo.srcObject = null;
   el.localVideo.srcObject = null;
@@ -640,27 +747,31 @@ $('#btn-home').addEventListener('click', () => {
   goHome();
 });
 
-// Melden
-$('#btn-report').addEventListener('click', () => {
-  if (!state.call) return;
-  $('#report-form').reset();
-  $('#report-overlay').hidden = false;
+// Melden und Blockieren: im Gespräch, nach dem Auflegen und während der nächsten Suche
+const safety = setupSafety({
+  send,
+  onWipe: () => chats.leaveAll(),
+  onAvoid(person) {
+    chats.remove(person.call);
+    if (state.lastCall !== person) return; // aus einem gespeicherten Chat
+    if (!$('#keep-overlay').hidden) return void closeKeep(false);
+    $('#btn-report-last').hidden = true;
+    $('#btn-report-ended').hidden = true;
+    if (!state.call) return; // ihr redet schon nicht mehr
+    teardownCall();
+    state.searching = true; // der Server reiht uns automatisch neu ein
+    showScreen('search');
+  },
 });
-$('#btn-report-cancel').addEventListener('click', () => { $('#report-overlay').hidden = true; });
-$('#report-form').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const reason = new FormData(e.target).get('reason');
-  $('#report-overlay').hidden = true;
-  if (!state.call) return;
-  send({ type: 'report', reason });
-  teardownCall();
-  state.searching = true;
-  showScreen('search');
-});
+const chats = setupChats({ send, onReport: (person) => safety.openReport(person) });
 
-// Tastatur: ← weiter, → like
+for (const id of ['#btn-report', '#btn-report-last', '#btn-report-ended', '#btn-report-keep']) {
+  $(id).addEventListener('click', () => { if (state.lastCall) safety.openReport(state.lastCall); });
+}
+
+// Tastatur: ← weiter, → like (nach dem Match: Chat behalten)
 document.addEventListener('keydown', (e) => {
-  if (e.target.closest('input, textarea') || !state.call || state.matched) return;
+  if (e.target.closest('input, textarea') || !state.call || $('.overlay:not([hidden])')) return;
   if (!$('#screen-call').classList.contains('active')) return;
   if (e.key === 'ArrowLeft') swipe.fling('left');
   if (e.key === 'ArrowRight') swipe.fling('right');
@@ -673,10 +784,15 @@ if (appPlugin) appPlugin.addListener('backButton', onBackButton);
 
 function onBackButton() {
   const open = (id) => !$(id).hidden;
-  if (open('#report-overlay')) return void ($('#report-overlay').hidden = true);
+  for (const id of ['#report-overlay', '#feedback-overlay', '#delete-overlay', '#notice-overlay']) {
+    if (open(id)) return void ($(id).hidden = true);
+  }
+  if (!hasConsent()) return void appPlugin.exitApp();
   if (open('#prompt-overlay')) return void promptEditor.closePicker();
   if (open('#color-overlay')) return void $('#color-overlay').click(); // Farbwahl abbrechen
   if (open('#media-overlay')) return void ($('#media-overlay').hidden = true);
+  if (open('#chats-overlay')) return void chats.back();
+  if (open('#keep-overlay')) return void closeKeep(false);
   if (open('#ended-overlay')) return void $('#btn-home').click();
   if (state.call) {
     toast(state.matched ? 'Zum Auflegen tippe auf den roten Hörer.' : 'Zum Weiterziehen tippe auf ✕.');
@@ -714,6 +830,7 @@ function selectTab(name) {
 for (const t of $$('.tab')) t.addEventListener('click', () => selectTab(t.dataset.tab));
 
 function resetChat() {
+  state.chatLog = [];
   el.chatList.innerHTML = '<li class="chat-empty">Kein Mikro zur Hand? Hier könnt ihr auch schreiben.</li>';
   el.chatDot.hidden = true;
 }
@@ -721,6 +838,7 @@ function resetChat() {
 function addChat(text, who) {
   const empty = el.chatList.querySelector('.chat-empty');
   if (empty) empty.remove();
+  if (who !== 'sys') state.chatLog.push({ me: who === 'me', text, at: Date.now() });
   const li = document.createElement('li');
   li.className = who;
   li.innerHTML = esc(text);
@@ -745,9 +863,11 @@ document.addEventListener('pointerdown', () => {
 }, { passive: true });
 
 // ---------- Los ----------
-function init() {
+async function init() {
   loadProfile();
+  $('#btn-demo').hidden = isStoreApp;
   if (state.demo) $('#start-hint').textContent = 'Demo-Modus: Testton statt Mikrofon, gezeichnete Kamera.';
+  state.device = await deviceId(); // vor dem Verbinden, sonst greift eine Blockierung nicht
   connect();
 }
 

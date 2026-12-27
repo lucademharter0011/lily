@@ -25,6 +25,7 @@
       </div>
 
       <form class="profile-form" id="profile-form" autocomplete="off">
+        <button type="button" class="btn block chats-open" data-chats hidden>Deine Chats <span class="badge" hidden></span></button>
         <div class="row">
           <label class="field grow">
             <span>Vorname</span>
@@ -61,11 +62,6 @@
           <button type="button" class="btn ghost small block" id="btn-add-prompt">+ Prompt hinzufügen</button>
         </section>
 
-        <label class="check">
-          <input type="checkbox" name="adult" required>
-          <span>Ich bin mindestens 18 und gehe respektvoll mit anderen um.</span>
-        </label>
-
         <button type="submit" class="btn primary block" id="btn-start">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
           Mikrofon an &amp; loslegen
@@ -83,6 +79,20 @@
           <button type="button" class="btn small block" id="btn-server-save">Speichern &amp; verbinden</button>
           <button type="button" class="btn ghost small block" id="btn-net-settings" hidden>Android-Einstellungen öffnen</button>
         </details>
+
+        <div class="start-foot">
+          <nav>
+            <a data-page="regeln" target="_blank" rel="noopener">Regeln</a>
+            <a data-page="datenschutz" target="_blank" rel="noopener">Datenschutz</a>
+            <a data-page="kinderschutz" target="_blank" rel="noopener">Kinderschutz</a>
+            <a data-page="impressum" target="_blank" rel="noopener">Impressum</a>
+          </nav>
+          <div>
+            <button type="button" id="btn-feedback">Problem melden</button>
+            <button type="button" id="btn-unblock" hidden></button>
+            <button type="button" id="btn-delete">Meine Daten löschen</button>
+          </div>
+        </div>
       </form>
     </div>
   </section>
@@ -95,6 +105,8 @@
       <p class="search-sub"><span id="online-count">–</span> online</p>
       <p class="search-note" id="search-note" role="status" hidden>Der Server ist gerade nicht erreichbar. Wir versuchen es weiter – nach einer Pause braucht er manchmal eine Minute.</p>
       <button class="btn ghost" id="btn-cancel">Abbrechen</button>
+      <button class="btn chats-open" data-chats hidden>Deine Chats <span class="badge" hidden></span></button>
+      <button class="link-btn" id="btn-report-last" hidden></button>
     </div>
   </section>
 
@@ -105,7 +117,7 @@
         <header class="topbar">
           <span class="logo small">lily</span>
           <span class="timer" id="call-timer">00:00</span>
-          <button class="icon-btn" id="btn-report" title="Person melden" aria-label="Person melden">
+          <button class="icon-btn" id="btn-report" title="Melden oder blockieren" aria-label="Person melden oder blockieren">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h12l-2.5 4L17 12H5"/></svg>
           </button>
         </header>
@@ -114,7 +126,11 @@
           <div class="partner-card" id="partner-card">
             <canvas id="voice-canvas" aria-hidden="true"></canvas>
             <video id="remote-video" playsinline autoplay></video>
-            <div class="stamp like">LIKE</div>
+            <div class="liked-you" id="liked-you" role="status" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M12 20.5s-7.6-4.7-9.5-9.6C1.2 7.5 3.4 4 7 4c2.1 0 3.6 1.1 5 3 1.4-1.9 2.9-3 5-3 3.6 0 5.8 3.5 4.5 6.9-1.9 4.9-9.5 9.6-9.5 9.6z"/></svg>
+              <span id="liked-you-text"></span>
+            </div>
+            <div class="stamp like" id="stamp-right">LIKE</div>
             <div class="stamp nope">WEITER</div>
             <div class="partner-info">
               <div class="partner-name"><span id="partner-name">…</span><span class="age" id="partner-age"></span></div>
@@ -138,11 +154,11 @@
             <svg class="i-on" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3z"/></svg>
             <svg class="i-off" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3zM3 3l18 18"/></svg>
           </button>
+          <button class="round small end" id="btn-end" title="Auflegen" aria-label="Auflegen" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M2.5 14.5C7.6 9.8 16.4 9.8 21.5 14.5l-2.6 2.8-3.4-1.6.2-2.9a11 11 0 0 0-7.4 0l.2 2.9-3.4 1.6z"/></svg>
+          </button>
           <button class="round like" id="btn-like" title="Gefällt mir (→)" aria-label="Nach rechts swipen">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M12 20.5s-7.6-4.7-9.5-9.6C1.2 7.5 3.4 4 7 4c2.1 0 3.6 1.1 5 3 1.4-1.9 2.9-3 5-3 3.6 0 5.8 3.5 4.5 6.9-1.9 4.9-9.5 9.6-9.5 9.6z"/></svg>
-          </button>
-          <button class="round end" id="btn-end" title="Auflegen" aria-label="Auflegen" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M2.5 14.5C7.6 9.8 16.4 9.8 21.5 14.5l-2.6 2.8-3.4-1.6.2-2.9a11 11 0 0 0-7.4 0l.2 2.9-3.4 1.6z"/></svg>
           </button>
         </div>
       </div>
@@ -191,6 +207,36 @@
       <p id="ended-text"></p>
       <button class="btn primary block" id="btn-again">Neue Person finden</button>
       <button class="btn ghost block" id="btn-home">Zur Startseite</button>
+      <button class="link-btn" id="btn-report-ended">Person melden oder blockieren</button>
+    </div>
+  </div>
+
+  <!-- Die andere Person hat den Chat behalten und ist weitergezogen -->
+  <div class="overlay" id="keep-overlay" hidden>
+    <div class="dialog">
+      <h2 id="keep-title"></h2>
+      <p id="keep-text"></p>
+      <button class="btn primary block" id="btn-keep">Chat behalten</button>
+      <button class="btn ghost block" id="btn-keep-no">Nein, nächste Person</button>
+      <button class="link-btn" id="btn-report-keep">Person melden oder blockieren</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="chats-overlay" hidden>
+    <div class="dialog chats">
+      <header class="chats-head">
+        <button class="icon-btn" id="btn-chats-back" aria-label="Zurück"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <h3 id="chats-title">Deine Chats</h3>
+        <button class="icon-btn" id="btn-chat-report" title="Melden oder blockieren" aria-label="Person melden oder blockieren" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h12l-2.5 4L17 12H5"/></svg></button>
+        <button class="icon-btn" id="btn-chat-delete" title="Chat löschen" aria-label="Chat löschen" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+      </header>
+      <ul class="contacts" id="contacts"></ul>
+      <ul class="chat-list" id="saved-list" hidden></ul>
+      <p class="chat-note" id="saved-note" hidden></p>
+      <form class="chat-form" id="saved-form" hidden>
+        <input id="saved-input" maxlength="500" placeholder="Nachricht schreiben …" aria-label="Nachricht" autocomplete="off">
+        <button class="btn primary small">Senden</button>
+      </form>
     </div>
   </div>
 
@@ -221,17 +267,58 @@
 
   <div class="overlay" id="report-overlay" hidden>
     <form class="dialog" id="report-form">
-      <h3>Person melden</h3>
-      <p>Die Person wird gemeldet und du wirst sofort mit jemand Neuem verbunden.</p>
+      <h3 id="report-title">Person melden</h3>
+      <p>Ihr begegnet euch dann nicht mehr. Die andere Person erfährt nicht, warum.</p>
       <div class="reasons">
         <label><input type="radio" name="reason" value="Beleidigend" required> Beleidigend oder belästigend</label>
         <label><input type="radio" name="reason" value="Unangemessen"> Unangemessene Inhalte</label>
-        <label><input type="radio" name="reason" value="Minderjährig"> Wirkt minderjährig</label>
+        <label><input type="radio" name="reason" value="Minderjährig"> Wirkt minderjährig oder gefährdet Kinder</label>
         <label><input type="radio" name="reason" value="Fake/Spam"> Fake oder Spam</label>
         <label><input type="radio" name="reason" value="Sonstiges"> Sonstiges</label>
       </div>
-      <button class="btn danger block" type="submit">Melden &amp; weiter</button>
+      <textarea name="note" rows="2" maxlength="500" placeholder="Was ist passiert? (freiwillig)" aria-label="Was ist passiert?"></textarea>
+      <button class="btn danger block" type="submit">Melden und blockieren</button>
+      <button class="btn block" type="button" id="btn-block">Nur blockieren, nicht melden</button>
       <button class="btn ghost block" type="button" id="btn-report-cancel">Abbrechen</button>
+    </form>
+  </div>
+
+  <div class="overlay" id="feedback-overlay" hidden>
+    <form class="dialog" id="feedback-form">
+      <h3>Problem melden</h3>
+      <p>Was ist los? Willst du eine Antwort, schreib deine E-Mail-Adresse dazu.</p>
+      <textarea name="text" rows="4" maxlength="1000" required aria-label="Dein Problem"></textarea>
+      <button class="btn primary block" type="submit">Abschicken</button>
+      <button class="btn ghost block" type="button" id="btn-feedback-cancel">Abbrechen</button>
+    </form>
+  </div>
+
+  <div class="overlay" id="delete-overlay" hidden>
+    <div class="dialog">
+      <h3>Meine Daten löschen?</h3>
+      <p>Dein Profil, deine Texte, deine gespeicherten Chats, deine Zustimmung und die Liste blockierter Personen werden auf diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.</p>
+      <button class="btn danger block" type="button" id="btn-delete-ok">Löschen</button>
+      <button class="btn ghost block" type="button" id="btn-delete-cancel">Abbrechen</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="notice-overlay" hidden>
+    <div class="dialog">
+      <h3 id="notice-title"></h3>
+      <p id="notice-text"></p>
+      <button class="btn primary block" type="button" id="btn-notice-ok">Okay</button>
+    </div>
+  </div>
+
+  <!-- Erster Start: ohne Zustimmung geht es nicht weiter -->
+  <div class="overlay solid" id="consent-overlay" hidden>
+    <form class="dialog" id="consent-form">
+      <h2>Schön, dass du da bist</h2>
+      <p>Bevor es losgeht, brauchen wir dein Okay.</p>
+      <label class="check"><input type="checkbox" name="adult" required><span>Ich bin mindestens 18 Jahre alt.</span></label>
+      <label class="check"><input type="checkbox" name="rules" required><span>Ich halte mich an die <a data-page="regeln" target="_blank" rel="noopener">Regeln</a>: respektvoll bleiben, keine Nacktheit, nichts aufnehmen.</span></label>
+      <label class="check"><input type="checkbox" name="data" required><span>lily darf mein Geschlecht und wen ich kennenlernen möchte nutzen, um mich passend zu verbinden. Das kann etwas über meine sexuelle Orientierung verraten. Ich kann das jederzeit unter „Meine Daten löschen“ widerrufen. Mehr im <a data-page="datenschutz" target="_blank" rel="noopener">Datenschutz</a>.</span></label>
+      <button class="btn primary block" type="submit">Zustimmen und weiter</button>
     </form>
   </div>
 

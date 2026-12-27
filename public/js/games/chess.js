@@ -42,7 +42,7 @@ function status(s, name) {
 
 export default {
   title: 'Schach',
-  icon: `<span class="gt-icon chess">${pieceHtml('N')}</span>`,
+  icon: `<span class="gt-icon chess-icon">${pieceHtml('N')}</span>`,
   info: 'Der Klassiker mit allen Regeln. Mögliche Züge werden angezeigt.',
   over: (s) => Boolean(s.result),
 

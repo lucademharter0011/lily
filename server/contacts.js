@@ -1,0 +1,121 @@
+'use strict';
+
+// Gespeicherte Chats nach einem Match.
+// Der Verlauf liegt nur auf den Geräten. Der Server merkt sich, wer zu einem Chat gehört,
+// und hält Nachrichten fest, bis sie angekommen sind. Startet er neu, melden beide Geräte
+// ihre Chats einfach wieder an und schicken Unzugestelltes noch einmal.
+// Die Chat-ID ist die zufällige ID des Gesprächs, die nur diese zwei Personen kennen.
+
+const ID = /^[\w-]{8,64}$/;
+const MAX_CHATS_PER_CLIENT = 200;
+const MAX_CONTACTS = 5000;
+const MAX_QUEUE = 200; // unzugestellte Nachrichten je Chat
+const KEEP_MS = 30 * 24 * 60 * 60 * 1000; // steht auch im Datenschutz
+
+class Contacts {
+  constructor({ now = Date.now } = {}) {
+    this.now = now;
+    this.contacts = new Map(); // Chat-ID -> { members, live, queue, goneBy, at }
+  }
+
+  /** Eine Person öffnet einen Chat oder meldet ihn nach dem Verbinden wieder an. */
+  join(client, id) {
+    if (!client.device || typeof id !== 'string' || !ID.test(id)) return;
+    if (client.chats.size >= MAX_CHATS_PER_CLIENT) return;
+    let contact = this.contacts.get(id);
+    if (contact && contact.goneBy) {
+      if (contact.goneBy === client.device) return;
+      client.send({ type: 'chat:gone', chat: id });
+      this.contacts.delete(id);
+      return;
+    }
+    if (!contact) {
+      this.prune();
+      contact = { members: new Map(), live: new Set(), queue: [], goneBy: null, at: 0 };
+      this.contacts.set(id, contact);
+    }
+    if (!contact.members.has(client.device) && contact.members.size >= 2) return;
+    contact.at = this.now();
+    if (client.profile || !contact.members.has(client.device)) {
+      const { name = '', age = null, prompts = [] } = client.profile || {};
+      contact.members.set(client.device, { name, age, prompts });
+    }
+    contact.live.add(client);
+    client.chats.add(id);
+    if (contact.members.size === 2) {
+      for (const c of contact.live) c.send({ type: 'chat:active', chat: id });
+    }
+    for (const m of contact.queue) if (m.from !== client.device) this.deliver(client, id, m);
+  }
+
+  deliver(client, chat, { id, text, at }) {
+    client.send({ type: 'chat:msg', chat, id, text, at });
+  }
+
+  /** text ist schon gesäubert. */
+  message(client, chat, id, text) {
+    const contact = this.contacts.get(chat);
+    if (!contact || !contact.live.has(client) || !text || typeof id !== 'string' || !ID.test(id)) return;
+    let m = contact.queue.find((q) => q.id === id && q.from === client.device);
+    if (!m) {
+      if (contact.queue.length >= MAX_QUEUE) return; // das Gerät schickt sie später noch einmal
+      m = { id, text, at: this.now(), from: client.device };
+      contact.queue.push(m);
+      contact.at = m.at;
+    }
+    for (const c of contact.live) if (c.device !== client.device) this.deliver(c, chat, m);
+  }
+
+  received(client, chat, id) {
+    const contact = this.contacts.get(chat);
+    if (!contact || !contact.live.has(client)) return;
+    contact.queue = contact.queue.filter((m) => m.id !== id || m.from === client.device);
+    for (const c of contact.live) if (c.device !== client.device) c.send({ type: 'chat:delivered', chat, id });
+  }
+
+  /** Chat löschen oder gar nicht erst behalten. */
+  leave(client, id) {
+    client.chats.delete(id);
+    const contact = this.contacts.get(id);
+    if (!contact || !client.device || contact.goneBy) return;
+    const others = [...contact.live].filter((c) => c.device !== client.device);
+    for (const c of others) {
+      c.send({ type: 'chat:gone', chat: id });
+      c.chats.delete(id);
+    }
+    const someoneElse = [...contact.members.keys()].some((device) => device !== client.device);
+    if (others.length || !someoneElse) {
+      this.contacts.delete(id);
+      return;
+    }
+    // Die andere Person erfährt es, sobald sie wieder da ist.
+    Object.assign(contact, { goneBy: client.device, queue: [], at: this.now() });
+    contact.live.clear();
+  }
+
+  disconnect(client) {
+    for (const id of client.chats) this.contacts.get(id)?.live.delete(client);
+    client.chats.clear();
+    this.prune();
+  }
+
+  /** Die andere Person in einem Chat, für Meldungen: { device, name, age, prompts } */
+  other(client, id) {
+    const contact = this.contacts.get(id);
+    if (!contact || !contact.members.has(client.device)) return null;
+    const entry = [...contact.members].find(([device]) => device !== client.device);
+    return entry ? { device: entry[0], ...entry[1] } : null;
+  }
+
+  prune() {
+    const old = this.now() - KEEP_MS;
+    let extra = this.contacts.size - MAX_CONTACTS;
+    for (const [id, c] of this.contacts) {
+      if (c.live.size || (c.at > old && extra <= 0)) continue;
+      this.contacts.delete(id);
+      extra--;
+    }
+  }
+}
+
+module.exports = { Contacts };

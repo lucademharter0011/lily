@@ -1,0 +1,155 @@
+'use strict';
+
+// Rechtsseiten (Datenschutz, Regeln, Kinderschutz, Impressum) und die Seite, auf der
+// der Betreiber Meldungen bearbeitet.
+//
+// Name, Anschrift und E-Mail stehen nicht im Code, weil das Repo öffentlich ist. Sie
+// kommen aus OPERATOR_NAME, OPERATOR_ADDRESS (Zeilen mit | trennen) und CONTACT_EMAIL.
+
+const crypto = require('crypto');
+const express = require('express');
+const fs = require('fs');
+const path = require('path');
+
+const PAGES = {
+  datenschutz: 'Datenschutz',
+  regeln: 'Regeln',
+  kinderschutz: 'Kinderschutz',
+  impressum: 'Impressum',
+};
+const MIN_PASSWORD = 12;
+
+const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
+const lines = (value) => esc(value).replace(/\r?\n|\|/g, '<br>');
+
+function layout(title, body, { nav = true } = {}) {
+  const links = Object.entries(PAGES).map(([slug, name]) => `<a href="/${slug}">${name}</a>`).join('');
+  return `<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${esc(title)} – lily</title>
+  <link rel="stylesheet" href="/css/pages.css">
+</head>
+<body>
+  <main>
+    <a class="logo" href="/">lily</a>
+    ${body}
+  </main>
+  ${nav ? `<footer>${links}</footer>` : ''}
+</body>
+</html>`;
+}
+
+function legalPages(env) {
+  const router = express.Router();
+  const missing = '<mark>noch nicht eingetragen</mark>';
+  const email = (env.CONTACT_EMAIL || '').trim();
+  const values = {
+    NAME: env.OPERATOR_NAME ? esc(env.OPERATOR_NAME) : missing,
+    ANSCHRIFT: env.OPERATOR_ADDRESS ? lines(env.OPERATOR_ADDRESS) : missing,
+    EMAIL: email ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : missing,
+  };
+  for (const [slug, title] of Object.entries(PAGES)) {
+    const html = fs.readFileSync(path.join(__dirname, 'pages', `${slug}.html`), 'utf8')
+      .replace(/\{\{(\w+)\}\}/g, (_, key) => values[key]);
+    router.get(`/${slug}`, (req, res) => res.send(layout(title, html)));
+  }
+  return router;
+}
+
+// ---------- Meldungen bearbeiten ----------
+
+const date = (ms) => new Date(ms).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' });
+
+function moderationPage(moderation, password) {
+  const router = express.Router();
+  if (!password || password.length < MIN_PASSWORD) return router; // ohne Passwort gibt es die Seite nicht
+  const digest = (text) => crypto.createHash('sha256').update(text).digest();
+  const wanted = digest(password);
+  // Steckt in jedem Formular, damit keine fremde Seite in deinem Namen etwas sperrt.
+  const token = crypto.randomBytes(24).toString('hex');
+
+  const login = async (req, res, next) => {
+    const [, encoded = ''] = (req.get('authorization') || '').split(' ');
+    const given = Buffer.from(encoded, 'base64').toString().replace(/^[^:]*:/, '');
+    if (crypto.timingSafeEqual(digest(given), wanted)) return next();
+    if (encoded) await new Promise((resolve) => { setTimeout(resolve, 1000); }); // Ausprobieren bremsen
+    return res.set('WWW-Authenticate', 'Basic realm="lily Meldungen", charset="UTF-8"').status(401).send('Bitte anmelden.');
+  };
+
+  const button = (action, fields, label) => `
+    <form method="post" action="/moderation/${action}">
+      ${Object.entries({ ...fields, token }).map(([k, v]) => `<input type="hidden" name="${k}" value="${esc(v)}">`).join('')}
+      <button>${label}</button>
+    </form>`;
+
+  const reportCard = (e) => {
+    const { against } = e;
+    const banned = moderation.isBanned(against.device);
+    return `
+      <article class="${e.open ? '' : 'done'}">
+        <h3>${esc(e.reason)}</h3>
+        <p><b>${esc(against.name)}</b>, ${esc(against.age)} – gemeldet von ${esc(e.fromName)} am ${date(e.at)}</p>
+        ${e.note ? `<blockquote>${lines(e.note)}</blockquote>` : ''}
+        ${against.prompts.map((p) => `<p class="quiet">${esc(p.title)}: ${lines(p.text)}</p>`).join('')}
+        ${banned ? '<p><mark>gesperrt</mark></p>' : ''}
+        <div class="actions">
+          ${against.device && !banned ? button('ban', { device: against.device, name: against.name, days: 7, id: e.id }, '7 Tage sperren') : ''}
+          ${against.device && !banned ? button('ban', { device: against.device, name: against.name, days: 0, id: e.id }, 'Dauerhaft sperren') : ''}
+          ${e.open ? button('close', { id: e.id }, 'Erledigt') : ''}
+        </div>
+      </article>`;
+  };
+  const feedbackCard = (e) => `
+    <article class="${e.open ? '' : 'done'}">
+      <h3>Rückmeldung</h3><p class="quiet">${date(e.at)}</p><blockquote>${lines(e.text)}</blockquote>
+      <div class="actions">${e.open ? button('close', { id: e.id }, 'Erledigt') : ''}</div>
+    </article>`;
+
+  router.use('/moderation', login, express.urlencoded({ extended: false, limit: '10kb' }), (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    if (req.method === 'POST' && (!req.body || req.body.token !== token)) {
+      return res.status(403).send('Seite veraltet. Bitte neu laden und noch einmal drücken.');
+    }
+    return next();
+  });
+
+  router.get('/moderation', (req, res) => {
+    const entries = [...moderation.entries].sort((a, b) => b.open - a.open || b.at - a.at);
+    const open = entries.filter((e) => e.open).length;
+    const bans = [...moderation.bans].filter(([device]) => moderation.isBanned(device));
+    res.send(layout('Meldungen', `
+      <h1>Meldungen</h1>
+      <p>${open ? `${open} offen` : 'Alles erledigt.'}</p>
+      ${moderation.file ? '' : '<p><mark>Kein fester Speicher eingerichtet: Beim Neustart des Servers gehen Meldungen und Sperren verloren.</mark></p>'}
+      ${entries.map((e) => (e.kind === 'report' ? reportCard(e) : feedbackCard(e))).join('')}
+      <h2>Gesperrt</h2>
+      ${bans.length ? bans.map(([device, ban]) => `
+        <article><p><b>${esc(ban.name)}</b> – ${ban.until ? `bis ${date(ban.until)}` : 'dauerhaft'}${ban.auto ? ' (automatisch nach mehreren Meldungen)' : ''}</p>
+        <div class="actions">${button('unban', { device }, 'Entsperren')}</div></article>`).join('') : '<p>Niemand.</p>'}
+    `, { nav: false }));
+  });
+
+  router.post('/moderation/ban', (req, res) => {
+    const { device, name, days, id } = req.body;
+    if (/^[0-9a-f]{32}$/.test(device)) {
+      moderation.ban(device, { ms: Math.max(0, Number(days) || 0) * 24 * 60 * 60 * 1000, name: String(name).slice(0, 20) });
+      moderation.close(id);
+    }
+    res.redirect(303, '/moderation');
+  });
+  router.post('/moderation/unban', (req, res) => {
+    moderation.unban(req.body.device);
+    res.redirect(303, '/moderation');
+  });
+  router.post('/moderation/close', (req, res) => {
+    moderation.close(req.body.id);
+    res.redirect(303, '/moderation');
+  });
+  return router;
+}
+
+module.exports = { legalPages, moderationPage };

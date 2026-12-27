@@ -1,0 +1,154 @@
+// Zustimmung beim ersten Start, Melden und Blockieren, Rückmeldungen, Daten löschen.
+
+import { $, $$, toast } from './ui.js';
+import { nativePlugin } from './native.js';
+import { serverBase } from './server.js';
+
+const CONSENT_KEY = 'lily.consent';
+const CONSENT_VERSION = 1; // erhöhen, wenn sich Regeln oder Datenschutz wesentlich ändern
+const BLOCKED_KEY = 'lily.blocked';
+const DEVICE_KEY = 'lily.device';
+const MAX_BLOCKED = 500; // wie in server/lobby.js
+
+function read(key, fallback) {
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+// ---------- Geräte-Kennung ----------
+
+// In der App bleibt sie auch nach einer Neuinstallation gleich, sonst wäre jede
+// Sperre mit einem Tipp umgangen. Der Server speichert nur ihren Hash.
+export async function deviceId() {
+  const plugin = nativePlugin('AppSettings');
+  if (plugin) {
+    try {
+      const { id } = await plugin.deviceId();
+      if (id) return id;
+    } catch {
+      /* ältere App */
+    }
+  }
+  let id = localStorage.getItem(DEVICE_KEY);
+  if (!id) {
+    id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    localStorage.setItem(DEVICE_KEY, id);
+  }
+  return id;
+}
+
+// ---------- Blockierte Personen ----------
+
+export function blockedRefs() {
+  const list = read(BLOCKED_KEY, []);
+  return Array.isArray(list) ? list : [];
+}
+
+function saveBlocked(list) {
+  localStorage.setItem(BLOCKED_KEY, JSON.stringify(list.slice(-MAX_BLOCKED)));
+  showBlockedCount();
+}
+
+function showBlockedCount() {
+  const n = blockedRefs().length;
+  $('#btn-unblock').hidden = n === 0;
+  $('#btn-unblock').textContent = `Blockierte freigeben (${n})`;
+}
+
+// ---------- Zustimmung ----------
+
+function askConsent() {
+  if (read(CONSENT_KEY, {}).version === CONSENT_VERSION) return;
+  $('#consent-overlay').hidden = false;
+  $('#consent-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    localStorage.setItem(CONSENT_KEY, JSON.stringify({ version: CONSENT_VERSION, at: new Date().toISOString() }));
+    $('#consent-overlay').hidden = true;
+  });
+}
+
+export const hasConsent = () => $('#consent-overlay').hidden;
+
+/**
+ * send(msg) -> true, wenn die Nachricht rausging
+ * onWipe(): bevor alle Daten auf dem Gerät gelöscht werden
+ * onAvoid(person): gemeldet oder blockiert – falls ihr noch redet, beenden
+ */
+export function setupSafety({ send, onAvoid, onWipe }) {
+  let person = null; // { call, name, ref }
+  const report = $('#report-overlay');
+  const feedback = $('#feedback-overlay');
+  const wipe = $('#delete-overlay');
+
+  function avoid(msg) {
+    report.hidden = true;
+    if (!send({ ...msg, call: person.call, name: person.name })) {
+      toast('Keine Verbindung. Versuch es bitte gleich noch einmal.');
+      return;
+    }
+    if (person.ref) saveBlocked([...blockedRefs().filter((ref) => ref !== person.ref), person.ref]);
+    onAvoid(person);
+  }
+
+  $('#report-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    avoid({ type: 'report', reason: f.get('reason'), note: f.get('note') });
+  });
+  $('#btn-block').addEventListener('click', () => avoid({ type: 'block' }));
+  $('#btn-report-cancel').addEventListener('click', () => { report.hidden = true; });
+
+  $('#btn-feedback').addEventListener('click', () => {
+    $('#feedback-form').reset();
+    feedback.hidden = false;
+  });
+  $('#feedback-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = new FormData(e.target).get('text').trim();
+    if (!text) return;
+    if (send({ type: 'feedback', text })) feedback.hidden = true;
+    else toast('Der Server ist gerade nicht erreichbar. Versuch es bitte gleich noch einmal.');
+  });
+  $('#btn-feedback-cancel').addEventListener('click', () => { feedback.hidden = true; });
+
+  $('#btn-unblock').addEventListener('click', () => {
+    saveBlocked([]);
+    toast('Niemand ist mehr blockiert. Das gilt ab der nächsten Suche.');
+  });
+
+  $('#btn-delete').addEventListener('click', () => { wipe.hidden = false; });
+  $('#btn-delete-cancel').addEventListener('click', () => { wipe.hidden = true; });
+  $('#btn-delete-ok').addEventListener('click', () => {
+    onWipe();
+    for (const key of Object.keys(localStorage)) if (key.startsWith('lily.')) localStorage.removeItem(key);
+    setTimeout(() => location.reload(), 150); // die letzten Nachrichten müssen noch raus
+  });
+
+  $('#btn-notice-ok').addEventListener('click', () => { $('#notice-overlay').hidden = true; });
+
+  // Die Seiten liegen auf dem Server. In der App öffnet sie der normale Browser.
+  for (const a of $$('[data-page]')) a.href = `${serverBase()}/${a.dataset.page}`;
+
+  showBlockedCount();
+  askConsent();
+
+  return {
+    openReport(who) {
+      person = who;
+      $('#report-form').reset();
+      $('#report-title').textContent = `${who.name} melden oder blockieren`;
+      report.hidden = false;
+    },
+  };
+}
+
+export function showBanned(until) {
+  $('#notice-title').textContent = 'Du bist gerade gesperrt';
+  $('#notice-text').textContent = until
+    ? `Andere haben dich gemeldet. Ab ${new Date(until).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })} kannst du lily wieder benutzen. Hältst du das für einen Fehler, schreib uns. Die Adresse steht im Impressum.`
+    : 'Du hast gegen die Regeln von lily verstoßen. Hältst du das für einen Fehler, schreib uns. Die Adresse steht im Impressum.';
+  $('#notice-overlay').hidden = false;
+}

@@ -3,7 +3,7 @@
 
 const THRESHOLD = 110;
 
-export function attachSwipe(card, { canSwipe, onLeft, onRight }) {
+export function attachSwipe(card, { canSwipe, rightLeaves = () => false, onLeft, onRight }) {
   let startX = 0;
   let dx = 0;
   let pointer = null;
@@ -46,11 +46,12 @@ export function attachSwipe(card, { canSwipe, onLeft, onRight }) {
   function fling(dir) {
     if (busy || !canSwipe(dir)) return;
     busy = true;
-    if (dir === 'left') {
-      move(-window.innerWidth, true);
+    if (dir === 'left' || rightLeaves()) {
+      move(dir === 'left' ? -window.innerWidth : window.innerWidth, true);
       setTimeout(() => {
         busy = false;
-        onLeft();
+        if (dir === 'left') onLeft();
+        else onRight();
         move(0, false);
       }, 320);
     } else {
