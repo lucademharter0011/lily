@@ -28,8 +28,15 @@ const lobby = new Lobby({
 const app = express();
 app.disable('x-powered-by');
 app.use(express.static(path.join(__dirname, '..', 'public')));
-app.get('/config', (req, res) => res.json({ iceServers: loadIceServers() }));
-app.get('/health', (req, res) => res.json({ ok: true, online: lobby.onlineCount() }));
+
+// Die Android-App lädt ihre Seite aus der App selbst und fragt den Server
+// daher von einer anderen Adresse aus an – das muss erlaubt sein.
+const allowAnyOrigin = (req, res, next) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  next();
+};
+app.get('/config', allowAnyOrigin, (req, res) => res.json({ iceServers: loadIceServers() }));
+app.get('/health', allowAnyOrigin, (req, res) => res.json({ ok: true, online: lobby.onlineCount() }));
 
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024 });
@@ -61,7 +68,7 @@ const heartbeat = setInterval(() => {
     ws.isAlive = false;
     ws.ping();
   }
-}, 30_000);
+}, 15_000); // wechselt jemand vom WLAN ins Mobilnetz, wartet die andere Person höchstens 30 s
 wss.on('close', () => clearInterval(heartbeat));
 
 server.listen(PORT, () => {

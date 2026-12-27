@@ -4,6 +4,9 @@ import { Call } from './rtc.js';
 import { VoiceVisualizer } from './visualizer.js';
 import { attachSwipe } from './swipe.js';
 import { GamesPanel } from './games.js';
+import { PromptEditor, renderPartnerProfile } from './profile.js';
+import { isNativeApp, serverBase, setServerBase, wsUrl, localNetworkAllowed } from './server.js';
+import { nativePlugin, callService, prepareAudioRoute, openAppSettings } from './native.js';
 
 const params = new URLSearchParams(location.search);
 
@@ -53,14 +56,36 @@ const el = {
 // ---------- Server-Verbindung ----------
 let ws = null;
 let reconnectDelay = 500;
+let reconnectTimer = null;
 
-function connect() {
-  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-  ws.onopen = () => {
+let connectAttempt = 0;
+
+async function connect({ askLocalNetwork = false } = {}) {
+  clearTimeout(reconnectTimer);
+  const attempt = ++connectAttempt;
+  setServerState('connecting');
+  const allowed = await localNetworkAllowed({ ask: askLocalNetwork });
+  if (attempt !== connectAttempt) return; // inzwischen neu gestartet
+  if (!allowed) {
+    // Ohne Erlaubnis ist jeder Versuch zwecklos – erst wieder auf Knopfdruck.
+    setServerState('blocked');
+    toast('lily darf dein lokales Netzwerk nicht nutzen. Erlaube „Geräte im lokalen Netzwerk“ und tippe unten bei „Server“ auf „Speichern & verbinden“.', 7000);
+    return;
+  }
+  const socket = new WebSocket(wsUrl());
+  ws = socket;
+  // Falsche Adresse oder PC aus: Der Browser selbst gäbe erst nach Minuten auf.
+  const slow = setTimeout(() => dropConnection(socket), 10000);
+  socket.onopen = () => {
+    clearTimeout(slow);
     reconnectDelay = 500;
+    setServerState('ok');
+    loadConfig();
     if (state.searching) send({ type: 'join', profile: state.profile });
   };
-  ws.onmessage = (e) => {
+  socket.onmessage = (e) => {
+    if (ws !== socket) return;
+    clearTimeout(pongTimer); // die Leitung lebt
     let msg;
     try {
       msg = JSON.parse(e.data);
@@ -69,26 +94,115 @@ function connect() {
     }
     handle(msg);
   };
-  ws.onclose = () => {
-    if (state.call) {
-      teardownCall();
-      toast('Verbindung zum Server verloren. Wir suchen neu, sobald sie wieder da ist.');
-      state.searching = true;
-      showScreen('search');
-    }
-    setTimeout(connect, reconnectDelay);
-    reconnectDelay = Math.min(reconnectDelay * 2, 8000);
+  socket.onclose = () => {
+    clearTimeout(slow);
+    connectionLost(socket);
   };
 }
 
+// Nicht auf das Schließen warten – bei toter Leitung kommt es oft nie an.
+function dropConnection(socket) {
+  connectionLost(socket);
+  socket.close();
+}
+
+function connectionLost(socket) {
+  if (ws !== socket) return; // ersetzt durch eine neue Verbindung
+  ws = null;
+  clearTimeout(pongTimer);
+  setServerState('down');
+  if (state.call) {
+    teardownCall();
+    toast('Verbindung zum Server verloren. Wir suchen neu, sobald sie wieder da ist.');
+    state.searching = true;
+    showScreen('search');
+  }
+  reconnectTimer = setTimeout(connect, reconnectDelay);
+  reconnectDelay = Math.min(reconnectDelay * 2, 8000);
+}
+
+// Fällt das WLAN aus oder schläft das Handy, merkt der Browser oft nicht, dass die
+// Leitung tot ist – man würde ewig weitersuchen. Deshalb regelmäßig nachfragen.
+let pongTimer = null;
+let serverPongs = false; // ältere Server kennen „ping“ nicht
+
+function checkConnection() {
+  if (!isConnected()) return;
+  const socket = ws;
+  send({ type: 'ping' });
+  if (!serverPongs) return;
+  clearTimeout(pongTimer);
+  const asked = Date.now();
+  const patience = state.call ? 20000 : 8000;
+  pongTimer = setTimeout(() => {
+    // Viel zu spät dran? Dann hat das Handy geschlafen und die Antwort wartet
+    // vielleicht schon – lieber noch einmal fragen.
+    if (Date.now() - asked > patience + 3000) checkConnection();
+    else dropConnection(socket);
+  }, patience);
+}
+setInterval(checkConnection, 25000);
+window.addEventListener('online', () => {
+  if (isConnected()) checkConnection();
+  else if (!ws && !serverStateEl.classList.contains('blocked')) connect();
+});
+
+function reconnect() {
+  const old = ws;
+  ws = null;
+  if (old) old.close();
+  reconnectDelay = 500;
+  connect({ askLocalNetwork: true });
+}
+
+const isConnected = () => ws && ws.readyState === WebSocket.OPEN;
+
 function send(msg) {
-  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+  if (isConnected()) ws.send(JSON.stringify(msg));
+}
+
+// Server-Einstellung (nur in der App sichtbar)
+const serverBox = $('#server-box');
+const serverInput = $('#server-url');
+const serverStateEl = $('#server-state');
+
+function setServerState(s) {
+  if (!isNativeApp) return;
+  serverStateEl.className = `server-state ${s}`;
+  serverStateEl.textContent = {
+    ok: 'verbunden',
+    down: 'nicht erreichbar',
+    connecting: 'verbinde …',
+    blocked: 'kein Zugriff aufs lokale Netz',
+  }[s];
+  $('#btn-net-settings').hidden = s !== 'blocked';
+  if (s === 'blocked') serverBox.open = true;
+}
+
+if (isNativeApp) {
+  serverBox.hidden = false;
+  serverInput.value = serverBase();
+  $('#btn-net-settings').addEventListener('click', openAppSettings);
+  $('#btn-app-settings').addEventListener('click', openAppSettings);
+  $('#btn-server-save').addEventListener('click', () => {
+    const saved = setServerBase(serverInput.value);
+    if (!saved) {
+      toast('Das ist keine gültige Adresse, z. B. http://192.168.0.10:3000');
+      return;
+    }
+    serverInput.value = saved;
+    reconnect();
+  });
 }
 
 function handle(msg) {
   switch (msg.type) {
     case 'hello':
       el.online.textContent = msg.online;
+      checkConnection();
+      break;
+    case 'pong':
+      serverPongs = true;
       break;
     case 'queued':
       el.online.textContent = msg.online;
@@ -157,6 +271,8 @@ const games = new GamesPanel($('#panel-games'), {
 });
 
 // ---------- Start ----------
+const promptEditor = new PromptEditor();
+
 function loadProfile() {
   try {
     const saved = JSON.parse(localStorage.getItem('lily.profile'));
@@ -176,20 +292,32 @@ function loadProfile() {
 el.form.addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = new FormData(el.form);
-  state.profile = {
+  const basics = {
     name: String(f.get('name')).trim(),
     age: Number(f.get('age')),
     gender: f.get('gender'),
     seeking: f.get('seeking'),
   };
-  localStorage.setItem('lily.profile', JSON.stringify(state.profile));
+  localStorage.setItem('lily.profile', JSON.stringify(basics));
+  state.profile = { ...basics, prompts: promptEditor.value() }; // Prompts speichert der Editor selbst
+  if (isNativeApp && !isConnected()) {
+    serverBox.open = true;
+    toast('Keine Verbindung zum lily-Server. Prüfe unten die Server-Adresse.', 4500);
+    return;
+  }
   await startWithMic();
 });
 
 async function startWithMic() {
   try {
-    if (!state.mic) state.mic = await getMicStream({ demo: state.demo });
+    if (!state.mic) {
+      if (!state.demo) await prepareAudioRoute();
+      state.mic = await getMicStream({ demo: state.demo });
+    }
   } catch (err) {
+    const blocked = isNativeApp && err.name === 'NotAllowedError';
+    $('#btn-app-settings').hidden = !blocked;
+    $('#btn-retry-mic').classList.toggle('primary', !blocked);
     $('#media-text').textContent = mediaErrorText(err);
     $('#media-overlay').hidden = false;
     return;
@@ -248,7 +376,8 @@ function onPaired(msg) {
   el.btnEnd.hidden = true;
   resetChat();
   games.reset();
-  selectTab('games');
+  renderPartnerProfile($('#panel-profile'), msg.partner);
+  selectTab(msg.partner.prompts && msg.partner.prompts.length ? 'profile' : 'games');
 
   state.call = new Call({
     iceServers: state.iceServers,
@@ -269,8 +398,54 @@ function onPaired(msg) {
 
   visualizer.connected = false;
   visualizer.start();
+  keepScreenOn(true);
+  callService.start(callNote());
   showScreen('call');
 }
+
+const callNote = () => (state.matched
+  ? `Match mit ${state.partner.name} 💞 Gespräch läuft`
+  : `Gespräch mit ${state.partner.name} läuft`);
+
+// Bildschirm während eines Anrufs anlassen – sonst pausiert das Handy die App
+// und das Gespräch bricht ab.
+let wakeLock = null;
+let wantScreenOn = false;
+async function keepScreenOn(on) {
+  wantScreenOn = on;
+  if (!('wakeLock' in navigator)) return;
+  try {
+    if (on && !wakeLock) {
+      const lock = await navigator.wakeLock.request('screen');
+      if (!wantScreenOn || wakeLock) {
+        // inzwischen aufgelegt oder schon eine Sperre aktiv
+        lock.release();
+        return;
+      }
+      wakeLock = lock;
+      lock.addEventListener('release', () => {
+        if (wakeLock === lock) wakeLock = null;
+      });
+    } else if (!on && wakeLock) {
+      const lock = wakeLock;
+      wakeLock = null;
+      await lock.release();
+    }
+  } catch {
+    /* z. B. Akkusparmodus – dann eben ohne */
+  }
+}
+// Android gibt die Sperre frei, wenn die App kurz im Hintergrund war.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  checkConnection();
+  if (state.call) {
+    keepScreenOn(true);
+    callService.start(callNote()); // falls der Anruf im Hintergrund begonnen hat
+  }
+  // Zurück aus den Einstellungen? Dann prüfen, ob der Zugriff jetzt erlaubt ist.
+  if (isNativeApp && serverStateEl.classList.contains('blocked')) connect();
+});
 
 function onTrack(track) {
   if (track.kind === 'audio') {
@@ -291,16 +466,21 @@ function onTrack(track) {
 function onStateChange(s) {
   if (s === 'connected') {
     visualizer.connected = true;
-    if (!state.matched) setStatus(state.liked ? 'Du hast ♥ gegeben' : 'Nur Stimme · Kamera aus', state.liked ? 'love' : 'ok');
+    if (state.matched) setStatus(MATCH_STATUS, 'love');
+    else setStatus(state.liked ? 'Du hast ♥ gegeben' : 'Nur Stimme · Kamera aus', state.liked ? 'love' : 'ok');
   } else if (s === 'failed') {
     visualizer.connected = false;
     setStatus('Verbindung fehlgeschlagen');
-    toast('Keine direkte Verbindung möglich. Für echte Nutzer braucht der Server einen TURN-Server.', 6000);
+    toast(state.call && state.call.wasConnected
+      ? 'Die Verbindung ist abgebrochen und kam nicht zurück.'
+      : 'Keine direkte Verbindung möglich. Für echte Nutzer braucht der Server einen TURN-Server.', 6000);
   } else if (s === 'disconnected') {
     visualizer.connected = false;
     setStatus('Verbindung wackelt …');
   }
 }
+
+const MATCH_STATUS = 'Match · Kameras an';
 
 function setStatus(text, kind = '') {
   el.partnerStatus.textContent = text;
@@ -323,7 +503,8 @@ async function onMatch() {
   el.btnNope.hidden = true;
   el.btnCam.hidden = false;
   el.btnEnd.hidden = false;
-  setStatus('Match · Kameras an', 'love');
+  setStatus(MATCH_STATUS, 'love');
+  callService.update(callNote());
   addChat(`Ihr habt ein Match mit ${state.partner.name}! 💞`, 'sys');
 
   $('#match-text').textContent = `Du und ${state.partner.name} habt beide nach rechts geswipt. Eure Kameras gehen jetzt an.`;
@@ -419,6 +600,8 @@ function teardownCall() {
   visualizer.stop();
   clearInterval(state.timer);
   games.reset();
+  keepScreenOn(false);
+  callService.stop();
 }
 
 // ---------- Bedienelemente ----------
@@ -475,6 +658,26 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowLeft') swipe.fling('left');
   if (e.key === 'ArrowRight') swipe.fling('right');
 });
+
+// Android: Zurück-Taste. Ohne das schließt „Zurück“ die App – und beendet
+// damit mitten im Gespräch den Anruf.
+const appPlugin = nativePlugin('App');
+if (appPlugin) appPlugin.addListener('backButton', onBackButton);
+
+function onBackButton() {
+  const open = (id) => !$(id).hidden;
+  if (open('#report-overlay')) return void ($('#report-overlay').hidden = true);
+  if (open('#prompt-overlay')) return void promptEditor.closePicker();
+  if (open('#color-overlay')) return void $('#color-overlay').click(); // Farbwahl abbrechen
+  if (open('#media-overlay')) return void ($('#media-overlay').hidden = true);
+  if (open('#ended-overlay')) return void $('#btn-home').click();
+  if (state.call) {
+    toast(state.matched ? 'Zum Auflegen tippe auf den roten Hörer.' : 'Zum Weiterziehen tippe auf ✕.');
+    return;
+  }
+  if (state.searching) return void $('#btn-cancel').click();
+  appPlugin.exitApp();
+}
 
 // Farbwahl fürs Kartenduell
 function pickColor() {
@@ -535,16 +738,19 @@ document.addEventListener('pointerdown', () => {
 }, { passive: true });
 
 // ---------- Los ----------
-async function init() {
-  loadProfile();
+async function loadConfig() {
   try {
-    const res = await fetch('/config');
+    const res = await fetch(`${serverBase()}/config`);
     const cfg = await res.json();
     if (Array.isArray(cfg.iceServers)) state.iceServers = cfg.iceServers;
   } catch {
     /* Standard-STUN bleibt */
   }
-  if (state.demo) $('.hint').textContent = 'Demo-Modus: Testton statt Mikrofon, gezeichnete Kamera.';
+}
+
+function init() {
+  loadProfile();
+  if (state.demo) $('#start-hint').textContent = 'Demo-Modus: Testton statt Mikrofon, gezeichnete Kamera.';
   connect();
 }
 

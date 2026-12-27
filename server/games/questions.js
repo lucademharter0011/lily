@@ -1,11 +1,31 @@
 'use strict';
 
-// „Fragen“: Abwechselnd zieht eine Person eine Fragekarte oder schreibt eine
-// eigene Frage – die andere antwortet (per Stimme). Dann wird getauscht.
-
-const { shuffle } = require('./shuffle');
+// „Fragen“: Abwechselnd sucht eine Person eine Frage aus der Liste aus, zieht eine
+// zufällige oder schreibt eine eigene – die andere antwortet (per Stimme). Dann
+// wird getauscht.
 
 const CATEGORIES = {
+  general: {
+    label: 'Allgemein',
+    questions: [
+      'Was machst du beruflich – und macht es dir Spaß?',
+      'Woher kommst du, und wo fühlst du dich zu Hause?',
+      'Hast du Geschwister?',
+      'Wie würdest du dich in drei Worten beschreiben?',
+      'Was machst du am liebsten nach Feierabend?',
+      'Was magst du an dir besonders?',
+      'Was kannst du gar nicht leiden?',
+      'Bist du eher spontan oder planst du gern?',
+      'Bist du lieber unter Leuten oder lieber für dich?',
+      'Welche Sprachen sprichst du – oder würdest du gern sprechen?',
+      'Welche Jahreszeit magst du am liebsten?',
+      'Hast du ein Haustier oder hättest du gern eins?',
+      'Welche Musik hörst du am liebsten?',
+      'Was ist dein Lieblingsfilm?',
+      'Kaffee, Tee oder ganz was anderes?',
+      'Was suchst du hier eigentlich?',
+    ],
+  },
   easy: {
     label: 'Kennenlernen',
     questions: [
@@ -27,6 +47,57 @@ const CATEGORIES = {
       'Was war als Kind dein Traumberuf?',
       'Welches Konzert würdest du nie vergessen?',
       'Worüber kannst du stundenlang reden?',
+    ],
+  },
+  leisure: {
+    label: 'Freizeit & Reisen',
+    questions: [
+      'Welcher Urlaub ist dir am meisten in Erinnerung geblieben?',
+      'Strand, Berge oder Großstadt?',
+      'Machst du Sport – und wenn ja, welchen?',
+      'Welches Buch, welchen Podcast oder welches Spiel würdest du mir empfehlen?',
+      'Was hast du zuletzt Neues gelernt?',
+      'Gehst du lieber aus oder machst du es dir zu Hause gemütlich?',
+      'Welches Land steht ganz oben auf deiner Liste?',
+      'Spielst du ein Instrument – oder welches würdest du gern können?',
+      'Was packst du immer ein, obwohl du es nie brauchst?',
+      'Was war dein bester Abend in diesem Jahr?',
+      'Mit wem verbringst du deine freie Zeit am liebsten?',
+      'Was würdest du mir in deiner Stadt als Erstes zeigen?',
+    ],
+  },
+  whatif: {
+    label: 'Was wäre, wenn …',
+    questions: [
+      'Was würdest du als Erstes tun, wenn du im Lotto gewinnst?',
+      'Welche Superkraft hättest du gern?',
+      'Mit welcher Person aus der Geschichte würdest du gern essen gehen?',
+      'Wenn du in einer anderen Zeit leben könntest: in welcher?',
+      'Welche drei Dinge nimmst du mit auf eine einsame Insel?',
+      'Wenn dein Leben ein Film wäre: wie hieße er?',
+      'Mit wem würdest du gern für einen Tag tauschen?',
+      'Wenn du ein Gesetz erfinden dürftest: welches?',
+      'Was würdest du tun, wenn du einen Tag lang unsichtbar wärst?',
+      'Wenn du nur noch ein Lied hören dürftest: welches?',
+      'Welches Tier wärst du und warum?',
+      'Wenn du ein Café eröffnen würdest: was gäbe es dort?',
+    ],
+  },
+  future: {
+    label: 'Beziehung & Zukunft',
+    questions: [
+      'Was ist dir in einer Beziehung am wichtigsten?',
+      'Wie zeigst du jemandem, dass du ihn magst?',
+      'Wie viel Zeit für dich allein brauchst du?',
+      'Möchtest du einmal Kinder haben?',
+      'Stadt, Land oder ganz woanders: wo möchtest du später leben?',
+      'Wie gehst du mit Streit um?',
+      'Was ist dein größter Traum?',
+      'Was hast du aus deiner letzten Beziehung gelernt?',
+      'Wie wichtig sind dir Familie und Freunde?',
+      'Was möchtest du nächstes Jahr anders machen?',
+      'Zusammenziehen: lieber früh oder lieber spät?',
+      'Woran merkst du, dass es mit jemandem passt?',
     ],
   },
   deep: {
@@ -79,10 +150,7 @@ class QuestionGame {
     this.turn = players[0];
     this.current = null;
     this.count = 0;
-    this.decks = {};
-    for (const [key, cat] of Object.entries(CATEGORIES)) {
-      this.decks[key] = shuffle([...cat.questions], rng);
-    }
+    this.asked = new Set();
   }
 
   other(p) {
@@ -93,13 +161,12 @@ class QuestionGame {
     if (!action || typeof action !== 'object') return 'Ungültige Aktion';
     if (this.turn !== p) return 'Die andere Person ist gerade dran';
 
-    if (action.kind === 'draw') {
+    if (action.kind === 'draw' || action.kind === 'pick') {
+      if (!Object.hasOwn(CATEGORIES, action.category)) return 'Unbekannte Kategorie';
       const cat = CATEGORIES[action.category];
-      if (!cat) return 'Unbekannte Kategorie';
-      if (this.decks[action.category].length === 0) {
-        this.decks[action.category] = shuffle([...cat.questions], this.rng);
-      }
-      const text = this.decks[action.category].pop();
+      const text = action.kind === 'draw' ? this.drawFrom(cat) : action.text;
+      if (!cat.questions.includes(text)) return 'Unbekannte Frage';
+      this.asked.add(text);
       this.current = { text, category: cat.label, by: p, custom: false };
     } else if (action.kind === 'custom') {
       const text = typeof action.text === 'string' ? action.text.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
@@ -114,12 +181,28 @@ class QuestionGame {
     return null;
   }
 
+  // Zufällige Frage, die noch nicht dran war. Sind alle durch, geht es von vorne los.
+  drawFrom(cat) {
+    let open = cat.questions.filter((q) => !this.asked.has(q));
+    if (open.length === 0) {
+      for (const q of cat.questions) this.asked.delete(q);
+      open = cat.questions;
+    }
+    return open[Math.floor(this.rng() * open.length)];
+  }
+
   view(p) {
+    const myTurn = this.turn === p;
     return {
       current: this.current ? { ...this.current, by: this.current.by === p ? 'me' : 'them' } : null,
-      myTurn: this.turn === p,
+      myTurn,
       count: this.count,
-      categories: Object.entries(CATEGORIES).map(([key, c]) => ({ key, label: c.label })),
+      // Die Liste zum Aussuchen braucht nur, wer gerade fragen darf.
+      categories: Object.entries(CATEGORIES).map(([key, c]) => ({
+        key,
+        label: c.label,
+        questions: myTurn ? c.questions.map((text) => ({ text, asked: this.asked.has(text) })) : [],
+      })),
     };
   }
 }

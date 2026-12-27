@@ -28,7 +28,39 @@ test('Profil-Validierung lehnt Minderjährige und Unsinn ab', () => {
   assert.equal(validateProfile({ ...anna, age: 17 }), null);
   assert.equal(validateProfile({ ...anna, name: '   ' }), null);
   assert.equal(validateProfile({ ...anna, gender: 'x' }), null);
-  assert.deepEqual(validateProfile({ ...anna, name: '  Anna\n ' }), anna);
+  assert.deepEqual(validateProfile({ ...anna, name: '  Anna\n ' }), { ...anna, prompts: [] });
+});
+
+test('Prompts werden gesäubert, begrenzt und Unvollständige weggelassen', () => {
+  const prompts = (list) => validateProfile({ ...anna, prompts: list }).prompts;
+  assert.deepEqual(prompts([
+    { title: ' Das  mag ich ', text: ' Konzerte \r\n\n  Pizza\t& Pasta ' },
+    { title: 'Über mich', text: '   ' },
+    { title: '', text: 'ohne Titel' },
+    null,
+    { title: 5, text: {} },
+  ]), [{ title: 'Das mag ich', text: 'Konzerte\nPizza & Pasta' }]);
+
+  const many = prompts(Array.from({ length: 20 }, () => ({ title: 't'.repeat(99), text: 'x'.repeat(999) })));
+  assert.equal(many.length, 6);
+  assert.equal(many[0].title.length, 40);
+  assert.equal(many[0].text.length, 300);
+
+  assert.deepEqual(prompts('kein Array'), []);
+});
+
+test('Prompts sieht nur die verbundene Person, Vorlieben bleiben geheim', () => {
+  const lobby = new Lobby();
+  const a = person(lobby);
+  const b = person(lobby);
+  const c = person(lobby);
+  const about = [{ title: 'Über mich', text: 'Ich lache viel.' }];
+  a.send({ type: 'join', profile: { ...anna, prompts: about } });
+  c.send({ type: 'join', profile: dana });
+  b.send({ type: 'join', profile: ben });
+  assert.deepEqual(b.ws.last('paired').partner, { name: 'Anna', age: 25, prompts: about });
+  assert.deepEqual(a.ws.last('paired').partner, { name: 'Ben', age: 27, prompts: [] });
+  assert.equal(JSON.stringify(c.ws.sent).includes('Ich lache viel'), false);
 });
 
 test('passende Vorlieben werden verbunden, unpassende nicht', () => {
@@ -47,8 +79,8 @@ test('passende Vorlieben werden verbunden, unpassende nicht', () => {
   assert.ok(pa && pb);
   assert.equal(pa.initiator, true);
   assert.equal(pb.initiator, false);
-  assert.deepEqual(pa.partner, { name: 'Ben', age: 27 });
-  assert.deepEqual(pb.partner, { name: 'Anna', age: 25 });
+  assert.deepEqual(pa.partner, { name: 'Ben', age: 27, prompts: [] });
+  assert.deepEqual(pb.partner, { name: 'Anna', age: 25, prompts: [] });
 });
 
 test('Kamera-Match nur, wenn beide nach rechts swipen', () => {
@@ -108,6 +140,10 @@ test('Signale, Chat und Spiele gehen nur an die verbundene Person', () => {
 
   b.send({ type: 'game:action', action: { kind: 'draw', category: 'easy' } });
   assert.match(b.ws.last('game:error').message, /dran/);
+
+  b.send({ type: 'game:start', game: 'questions' });
+  assert.equal(b.ws.last('game:state').state.myTurn, true, 'wer startet, fragt zuerst');
+  assert.equal(a.ws.last('game:state').state.myTurn, false);
 });
 
 test('Verbindungsabbruch informiert die andere Person', () => {
@@ -123,4 +159,11 @@ test('Verbindungsabbruch informiert die andere Person', () => {
   assert.equal(left.reason, 'disconnected');
   assert.equal(left.wasMatch, true);
   assert.equal(lobby.onlineCount(), 1);
+});
+
+test('Auf „ping“ antwortet der Server, damit die App tote Leitungen erkennt', () => {
+  const lobby = new Lobby();
+  const p = person(lobby, anna);
+  p.send({ type: 'ping' });
+  assert.ok(p.ws.last('pong'));
 });

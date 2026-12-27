@@ -5,6 +5,8 @@
 // per replaceTrack() die Kamera eingesetzt – ohne neue Verhandlung. Vor dem
 // Match wird also nie ein Kamerabild gesendet.
 
+const MAX_RESTARTS = 3;
+
 export class Call {
   constructor({ iceServers, audioTrack, initiator, sendSignal, onTrack, onStateChange }) {
     this.audioTrack = audioTrack;
@@ -14,6 +16,8 @@ export class Call {
     this.pendingCandidates = [];
     this.queue = Promise.resolve();
     this.closed = false;
+    this.wasConnected = false;
+    this.restarts = 0;
 
     const pc = new RTCPeerConnection({ iceServers });
     this.pc = pc;
@@ -21,7 +25,29 @@ export class Call {
       if (e.candidate) sendSignal({ candidate: e.candidate.toJSON() });
     };
     pc.ontrack = (e) => onTrack(e.track);
-    pc.onconnectionstatechange = () => onStateChange(pc.connectionState);
+    pc.onconnectionstatechange = () => {
+      const s = pc.connectionState;
+      if (s === 'connected') {
+        this.wasConnected = true;
+        this.restarts = 0;
+      }
+      // Riss ein laufendes Gespräch ab (z. B. WLAN kurz weg), neu verbinden
+      if (s === 'failed' && this.wasConnected && this.restarts < MAX_RESTARTS) {
+        this.restarts++;
+        if (initiator) this.restart().catch((err) => console.warn('Neu verbinden', err));
+        onStateChange('disconnected');
+        return;
+      }
+      onStateChange(s);
+    };
+  }
+
+  // Nur eine Seite darf das anstoßen, sonst kreuzen sich die Angebote.
+  async restart() {
+    const offer = await this.pc.createOffer({ iceRestart: true });
+    if (this.closed) return;
+    await this.pc.setLocalDescription(offer);
+    this.sendSignal({ sdp: this.pc.localDescription.toJSON() });
   }
 
   async start() {

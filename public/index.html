@@ -54,6 +54,13 @@
           </div>
         </fieldset>
 
+        <section class="prompts" aria-labelledby="prompts-title">
+          <div class="prompts-head"><h2 id="prompts-title">Dein Profil</h2><span>freiwillig</span></div>
+          <p class="prompts-hint">Das liest die andere Person, während ihr redet. Schreib keine Telefonnummer oder Adresse hinein.</p>
+          <div class="prompt-list" id="prompt-list"></div>
+          <button type="button" class="btn ghost small block" id="btn-add-prompt">+ Prompt hinzufügen</button>
+        </section>
+
         <label class="check">
           <input type="checkbox" name="adult" required>
           <span>Ich bin mindestens 18 und gehe respektvoll mit anderen um.</span>
@@ -63,7 +70,19 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
           Mikrofon an &amp; loslegen
         </button>
-        <p class="hint">Deine Kamera bleibt aus, bis ihr beide nach rechts swipt.</p>
+        <p class="hint" id="start-hint">Deine Kamera bleibt aus, bis ihr beide nach rechts swipt.</p>
+
+        <!-- Nur in der Android-App sichtbar -->
+        <details class="server-box" id="server-box" hidden>
+          <summary>Server <span class="server-state" id="server-state"></span></summary>
+          <label class="field">
+            <span>Adresse des lily-Servers</span>
+            <input id="server-url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="http://192.168.0.10:3000">
+          </label>
+          <p class="hint">Hier steht schon die richtige Adresse. Ändere sie nur, wenn dein lily-Server umgezogen ist oder dein PC eine neue IP hat. Für Adressen im eigenen Netz fragt Android nach „Geräte in der Nähe“.</p>
+          <button type="button" class="btn small block" id="btn-server-save">Speichern &amp; verbinden</button>
+          <button type="button" class="btn ghost small block" id="btn-net-settings" hidden>Android-Einstellungen öffnen</button>
+        </details>
       </form>
     </div>
   </section>
@@ -129,9 +148,11 @@
 
       <aside class="side">
         <nav class="tabs" role="tablist">
+          <button class="tab" data-tab="profile" role="tab">Profil</button>
           <button class="tab active" data-tab="games" role="tab">Spiele</button>
           <button class="tab" data-tab="chat" role="tab">Chat <span class="dot" id="chat-dot" hidden></span></button>
         </nav>
+        <div class="panel" id="panel-profile"></div>
         <div class="panel active" id="panel-games"></div>
         <div class="panel" id="panel-chat">
           <ul class="chat-list" id="chat-list">
@@ -185,6 +206,18 @@
     </div>
   </div>
 
+  <div class="overlay" id="prompt-overlay" hidden>
+    <div class="dialog">
+      <h3>Worüber möchtest du schreiben?</h3>
+      <div class="prompt-picks" id="prompt-picks"></div>
+      <form class="q-custom" id="prompt-custom">
+        <input name="title" maxlength="40" placeholder="… oder eigene Überschrift" aria-label="Eigene Überschrift" autocomplete="off">
+        <button class="btn primary small">Hinzufügen</button>
+      </form>
+      <button class="btn ghost block" type="button" id="btn-prompt-cancel">Abbrechen</button>
+    </div>
+  </div>
+
   <div class="overlay" id="report-overlay" hidden>
     <form class="dialog" id="report-form">
       <h3>Person melden</h3>
@@ -205,6 +238,7 @@
     <div class="dialog">
       <h3 id="media-title">Kein Mikrofon</h3>
       <p id="media-text"></p>
+      <button class="btn primary block" id="btn-app-settings" hidden>Einstellungen öffnen</button>
       <button class="btn primary block" id="btn-retry-mic">Noch mal versuchen</button>
       <button class="btn ghost block" id="btn-demo">Demo-Modus (Testton statt Mikrofon)</button>
     </div>
@@ -213,6 +247,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <audio id="remote-audio" autoplay></audio>
 
+  <script src="/app-config.js"></script>
   <script type="module" src="/js/app.js"></script>
 </body>
 </html>

@@ -1,6 +1,8 @@
 // Mikrofon und Kamera. Im Demo-Modus (?demo oder nach Klick im Fehlerdialog)
 // werden synthetische Spuren erzeugt, damit man die App ohne Hardware testen kann.
 
+import { isNativeApp } from './native.js';
+
 export function mediaErrorText(err) {
   if (!navigator.mediaDevices) {
     return 'Dein Browser erlaubt Mikrofon-Zugriff nur über HTTPS oder auf localhost.';
@@ -8,6 +10,9 @@ export function mediaErrorText(err) {
   switch (err && err.name) {
     case 'NotAllowedError':
     case 'SecurityError':
+      if (isNativeApp) {
+        return 'lily darf dein Mikrofon nicht benutzen. Tippe auf „Einstellungen öffnen“, dann auf „Berechtigungen“ und erlaube das Mikrofon.';
+      }
       return 'Du hast den Mikrofon-Zugriff blockiert. Erlaube ihn in der Adressleiste und versuch es noch mal.';
     case 'NotFoundError':
     case 'OverconstrainedError':

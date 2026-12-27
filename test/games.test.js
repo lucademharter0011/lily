@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { CardGame, buildDeck } = require('../server/games/cards');
-const { QuestionGame } = require('../server/games/questions');
+const { QuestionGame, CATEGORIES } = require('../server/games/questions');
 const { ThisOrThatGame } = require('../server/games/thisorthat');
 
 const A = 'a';
@@ -139,6 +139,33 @@ test('Fragen: abwechselnd fragen, eigene Fragen möglich', () => {
   assert.equal(g.act(B, { kind: 'custom', text: 'Hi' }), 'Deine Frage ist zu kurz');
   assert.equal(g.act(B, { kind: 'custom', text: 'Was ist dein Lieblingsessen?' }), null);
   assert.equal(g.view(A).current.text, 'Was ist dein Lieblingsessen?');
+});
+
+test('Fragen: gezielt aussuchen, Gefragtes ist markiert und wird nicht erneut gezogen', () => {
+  const g = new QuestionGame([A, B], seeded(9));
+  const list = CATEGORIES.general.questions;
+  const general = (p) => g.view(p).categories.find((c) => c.key === 'general').questions;
+
+  assert.equal(general(A).length, list.length);
+  assert.equal(general(B).length, 0, 'Liste nur für die Person, die fragen darf');
+  assert.equal(g.act(A, { kind: 'pick', category: 'general', text: 'Gibt es nicht?' }), 'Unbekannte Frage');
+  assert.equal(g.act(A, { kind: 'pick', category: 'constructor', text: 'x' }), 'Unbekannte Kategorie');
+  assert.equal(g.act(A, { kind: 'pick', category: 'general', text: list[3] }), null);
+  assert.equal(g.view(B).current.text, list[3]);
+  assert.deepEqual(general(B).filter((q) => q.asked).map((q) => q.text), [list[3]]);
+
+  const seen = new Set([list[3]]);
+  for (let i = 1; i < list.length; i++) {
+    assert.equal(g.act(g.turn, { kind: 'draw', category: 'general' }), null);
+    seen.add(g.current.text);
+  }
+  assert.equal(seen.size, list.length, 'jede Frage genau einmal');
+  assert.equal(g.act(g.turn, { kind: 'draw', category: 'general' }), null, 'danach von vorne');
+});
+
+test('Fragen: keine Frage kommt doppelt vor', () => {
+  const all = Object.values(CATEGORIES).flatMap((c) => c.questions);
+  assert.equal(new Set(all).size, all.length);
 });
 
 test('Dies oder Das: Wahl bleibt geheim bis beide gewählt haben', () => {

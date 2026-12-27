@@ -7,11 +7,30 @@ const GENDERS = ['w', 'm', 'd'];
 const SEEKING = ['w', 'm', 'all'];
 const DEFAULT_SKIP_COOLDOWN_MS = 10 * 60 * 1000;
 const MAX_CHAT = 500;
+const MAX_PROMPTS = 6;
+const MAX_PROMPT_TITLE = 40;
+const MAX_PROMPT_TEXT = 300;
 
 function cleanText(value, max) {
   if (typeof value !== 'string') return '';
   // Steuerzeichen raus, Whitespace zusammenfassen.
   return value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+// Wie cleanText, aber Zeilenumbrüche bleiben (für kleine Listen in den Prompts).
+function cleanLines(value, max) {
+  if (typeof value !== 'string') return '';
+  const lines = value.split(/\r\n|\r|\n/).map((line) => cleanText(line, max)).filter(Boolean);
+  return lines.join('\n').slice(0, max).trim();
+}
+
+// Prompts sind freiwillig: Unvollständige fallen einfach weg.
+function cleanPrompts(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .slice(0, MAX_PROMPTS)
+    .map((p) => ({ title: cleanText(p && p.title, MAX_PROMPT_TITLE), text: cleanLines(p && p.text, MAX_PROMPT_TEXT) }))
+    .filter((p) => p.title && p.text);
 }
 
 function validateProfile(p) {
@@ -21,7 +40,7 @@ function validateProfile(p) {
   if (!name) return null;
   if (!Number.isInteger(age) || age < 18 || age > 99) return null;
   if (!GENDERS.includes(p.gender) || !SEEKING.includes(p.seeking)) return null;
-  return { name, age, gender: p.gender, seeking: p.seeking };
+  return { name, age, gender: p.gender, seeking: p.seeking, prompts: cleanPrompts(p.prompts) };
 }
 
 function wants(seeking, gender) {
@@ -66,6 +85,7 @@ class Lobby {
   handle(client, msg) {
     switch (msg.type) {
       case 'join': return this.join(client, msg.profile);
+      case 'ping': return client.send({ type: 'pong' });
       case 'cancel': return this.removeFromQueue(client);
       case 'signal': return this.relaySignal(client, msg.data);
       case 'swipe':
@@ -147,7 +167,8 @@ class Lobby {
   }
 
   publicProfile(client) {
-    return { name: client.profile.name, age: client.profile.age };
+    const { name, age, prompts } = client.profile;
+    return { name, age, prompts };
   }
 
   partnerOf(client) {
@@ -220,6 +241,7 @@ class Lobby {
       against: partner.profile && partner.profile.name,
       againstId: partner.id,
       reason: cleanText(reason, 200) || 'ohne Angabe',
+      prompts: partner.profile ? partner.profile.prompts : [], // damit Texte im Profil prüfbar sind
     };
     this.reports.push(entry);
     console.warn('[Meldung]', JSON.stringify(entry));
@@ -232,7 +254,8 @@ class Lobby {
   startGame(client, name) {
     const room = client.room;
     if (!room || !GAME_NAMES.includes(name)) return;
-    room.game = createGame(name, [room.a.id, room.b.id]);
+    // Wer das Spiel startet, steht vorn und ist zuerst dran (Kartenduell, Fragen).
+    room.game = createGame(name, [client.id, this.partnerOf(client).id]);
     room.gameStartedBy = client.id;
     this.pushGame(room);
   }
