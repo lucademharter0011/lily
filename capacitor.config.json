@@ -1,0 +1,19 @@
+{
+  "appId": "de.lily.app",
+  "appName": "lily",
+  "webDir": "public",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true,
+    "errorPath": "error.html"
+  },
+  "android": {
+    "backgroundColor": "#000000",
+    "minWebViewVersion": 108
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK"
+    }
+  }
+}

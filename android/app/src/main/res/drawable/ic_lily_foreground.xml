@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lily-Herz mit Verlauf von Rosa nach Flieder (adaptive Icon, 108dp, sichtbarer Bereich 72dp) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:pathData="M54,77s-21,-13 -26.2,-26.5C24.2,41.1 30.3,31.5 40.2,31.5c5.8,0 9.9,3 13.8,8.3 3.9,-5.3 8,-8.3 13.8,-8.3 9.9,0 16,9.6 12.4,19C75,64 54,77 54,77z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="28"
+                android:startY="31"
+                android:endX="80"
+                android:endY="77">
+                <item android:offset="0" android:color="#FFFF6FA8" />
+                <item android:offset="1" android:color="#FFB48CFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>
