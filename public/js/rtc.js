@@ -8,7 +8,7 @@
 const MAX_RESTARTS = 3;
 
 export class Call {
-  constructor({ iceServers, audioTrack, initiator, sendSignal, onTrack, onStateChange }) {
+  constructor({ iceServers, relayOnly, audioTrack, initiator, sendSignal, onTrack, onStateChange }) {
     this.audioTrack = audioTrack;
     this.initiator = initiator;
     this.sendSignal = sendSignal;
@@ -19,7 +19,8 @@ export class Call {
     this.wasConnected = false;
     this.restarts = 0;
 
-    const pc = new RTCPeerConnection({ iceServers });
+    // „relay“: nur über den TURN-Server, die andere Seite sieht unsere IP-Adresse nicht
+    const pc = new RTCPeerConnection({ iceServers, iceTransportPolicy: relayOnly ? 'relay' : 'all' });
     this.pc = pc;
     pc.onicecandidate = (e) => {
       if (e.candidate) sendSignal({ candidate: e.candidate.toJSON() });

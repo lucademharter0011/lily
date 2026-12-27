@@ -7,6 +7,7 @@ const GENDERS = ['w', 'm', 'd'];
 const SEEKING = ['w', 'm', 'all'];
 const DEFAULT_SKIP_COOLDOWN_MS = 10 * 60 * 1000;
 const MAX_CHAT = 500;
+const MAX_REPORTS = 1000;
 const MAX_PROMPTS = 6;
 const MAX_PROMPT_TITLE = 40;
 const MAX_PROMPT_TEXT = 300;
@@ -48,8 +49,9 @@ function wants(seeking, gender) {
 }
 
 class Lobby {
-  constructor({ skipCooldownMs = DEFAULT_SKIP_COOLDOWN_MS } = {}) {
+  constructor({ skipCooldownMs = DEFAULT_SKIP_COOLDOWN_MS, iceConfig = () => ({}) } = {}) {
     this.skipCooldownMs = skipCooldownMs;
+    this.iceConfig = iceConfig; // STUN/TURN-Server für das nächste Gespräch
     this.clients = new Map();
     this.queue = [];
     this.rooms = new Map();
@@ -162,8 +164,10 @@ class Lobby {
     a.room = room;
     b.room = room;
     // a hat länger gewartet und baut die WebRTC-Verbindung auf.
-    a.send({ type: 'paired', initiator: true, partner: this.publicProfile(b) });
-    b.send({ type: 'paired', initiator: false, partner: this.publicProfile(a) });
+    // Die TURN-Zugangsdaten bekommen nur Leute, die wirklich ein Gespräch beginnen.
+    const ice = this.iceConfig();
+    a.send({ type: 'paired', initiator: true, partner: this.publicProfile(b), ...ice });
+    b.send({ type: 'paired', initiator: false, partner: this.publicProfile(a), ...ice });
   }
 
   publicProfile(client) {
@@ -244,6 +248,7 @@ class Lobby {
       prompts: partner.profile ? partner.profile.prompts : [], // damit Texte im Profil prüfbar sind
     };
     this.reports.push(entry);
+    if (this.reports.length > MAX_REPORTS) this.reports.shift();
     console.warn('[Meldung]', JSON.stringify(entry));
     client.send({ type: 'reported' });
     this.skip(client);
