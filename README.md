@@ -128,28 +128,68 @@ einen Knopf, der direkt die Android-Einstellungen der App öffnet.
   (Ende 2022). Ist sie älter, erklärt eine Hinweisseite, was zu aktualisieren ist.
 
 **Für den Play Store** braucht es noch einen signierten Release-Build (Android Studio:
-*Build → Generate Signed App Bundle*) und einen Server mit HTTPS und TURN (siehe unten).
+*Build → Generate Signed App Bundle*) und einen Server mit HTTPS und TURN (siehe „Server ins Internet bringen“).
 
 ## Konfiguration
 
 | Variable           | Standard                   | Wofür                                             |
 | ------------------ | -------------------------- | ------------------------------------------------- |
 | `PORT`             | `3000`                     | Port des Servers                                  |
-| `ICE_SERVERS`      | Google-STUN                | JSON-Liste von STUN/TURN-Servern für WebRTC       |
+| `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | –         | Schlüssel für TURN von Cloudflare. lily holt sich damit jede Stunde neue Zugangsdaten |
+| `ICE_SERVERS`      | Google-STUN                | Statt Cloudflare: eigene JSON-Liste von STUN/TURN-Servern |
+| `RELAY_ONLY`       | aus                        | `1`: Gespräche laufen nur über TURN, niemand sieht die IP-Adresse der anderen Person. Ohne TURN hat es keine Wirkung |
 | `SKIP_COOLDOWN_MS` | `600000` (10 Min.)         | Wie lange man jemanden nach „weiter“ nicht wieder trifft |
 | `LILY_SERVER`      | dieser PC, Port 3000       | Nur beim Bauen der Android-App: Server-Adresse, die in die App kommt |
 
-## Für echte Nutzer im Internet
+## Server ins Internet bringen
 
-- **HTTPS ist Pflicht.** Browser erlauben Mikrofon und Kamera nur über HTTPS
-  (oder auf `localhost`). Zum Testen auf dem Handy im WLAN z. B. einen Tunnel wie
-  `cloudflared` oder `ngrok` nutzen.
-- **TURN-Server.** STUN allein reicht oft nicht, wenn Leute hinter strengen
-  Routern oder im Mobilfunk sind. Einen TURN-Server (z. B. coturn oder einen
-  Anbieter) eintragen:
-  `ICE_SERVERS='[{"urls":"turn:turn.example.com:3478","username":"…","credential":"…"}]'`
-- Der Server hält alles im Speicher. Für mehrere Server-Instanzen bräuchte es
-  z. B. Redis für Warteschlange und Räume.
+Browser und Handys erlauben Mikrofon und Kamera nur über HTTPS. Am einfachsten geht das
+mit zwei Anbietern: **Render** lässt den Server laufen (mit HTTPS und eigener Adresse),
+**Cloudflare** stellt den TURN-Dienst. Der reicht Ton und Bild weiter, wenn sich zwei
+Handys nicht direkt erreichen, zum Beispiel im Mobilfunk. Mithören kann er nicht, die
+Gespräche sind verschlüsselt.
+
+**1. TURN-Schlüssel bei Cloudflare**
+
+1. Auf <https://dash.cloudflare.com> ein Konto anlegen.
+2. Links **Realtime → TURN Server** öffnen und einen Schlüssel erstellen.
+3. Schlüssel-ID und Geheimnis notieren. Das Geheimnis zeigt Cloudflare nur einmal. Es
+   gehört nie in den Code oder auf GitHub.
+
+**2. Server bei Render**
+
+1. Auf <https://dashboard.render.com> mit dem GitHub-Konto anmelden, dem lily gehört.
+2. **New → Blueprint** wählen und das Repo `lily` verbinden. Render liest dann
+   `render.yaml`.
+3. Bei `TURN_KEY_ID` und `TURN_KEY_API_TOKEN` die Werte aus Schritt 1 eintragen.
+4. **Deploy Blueprint** drücken. Danach zeigt Render die Adresse
+   (`https://….onrender.com`).
+
+Im Log steht „mit TURN, IP-Adressen verborgen“, wenn alles passt. Steht dort „nur STUN“,
+stimmen die Schlüssel nicht. Ändern kann man sie bei Render unter *Environment*.
+
+**3. App auf die neue Adresse umstellen** (PowerShell)
+
+```powershell
+$env:LILY_SERVER = 'https://….onrender.com'; npm run android:apk
+```
+
+**Gut zu wissen**
+
+- Jeder neue Stand auf `main` geht automatisch online. Laufende Gespräche brechen dabei
+  ab, die Leute landen wieder in der Suche.
+- Der kostenlose Render-Plan schläft nach 15 Minuten ohne Besucher ein und braucht dann
+  etwa eine Minute. Für echten Betrieb in `render.yaml` einen bezahlten Plan eintragen.
+- Bei Cloudflare sind 1.000 GB im Monat frei, danach kostet jedes GB 0,05 Dollar
+  (Stand Dezember 2026).
+- Der Server hält alles im Speicher, also nur **eine** Instanz laufen lassen. Meldungen
+  stehen nur im Log und gehen nicht in eine Datenbank.
+- Vor dem Start mit Fremden fehlen noch Datenschutzerklärung, Impressum, dauerhaft
+  gespeicherte Meldungen und Sperren.
+
+**Was den Server schützt:** Kaputte Nachrichten beenden ihn nicht, wer ihn mit Nachrichten
+flutet, wird getrennt, TURN-Zugangsdaten bekommen nur zwei gerade verbundene Personen, und
+Sicherheits-Header verhindern fremde Skripte und das Einbetten in andere Seiten.
 
 ## Aufbau
 
@@ -157,6 +197,7 @@ einen Knopf, der direkt die Android-Einstellungen der App öffnet.
 server/
   index.js          HTTP + WebSocket (Express, ws), liefert public/ aus
   lobby.js          Warteschlange, Matching nach Vorlieben, Swipes, Weiterleitung
+  ice.js            STUN/TURN-Server, holt Zugangsdaten bei Cloudflare
   games/            Spiel-Logik auf dem Server (niemand sieht fremde Karten)
     cards.js        Kartenduell
     questions.js    Fragen
@@ -171,6 +212,7 @@ android/            Android-App (Capacitor), Icon und Berechtigungen
     LocalNetworkPlugin.java Erlaubnis fürs lokale Netz (Android 17+)
     AudioRoutePlugin.java   Erlaubnis fürs Bluetooth-Headset (Android 12+)
     AppSettingsPlugin.java  öffnet die Android-Einstellungen von lily
+render.yaml         Bauplan für den Server im Internet (Render)
 scripts/android.mjs Baut die App und trägt die Server-Adresse ein
 capacitor.config.json
 public/
@@ -188,7 +230,7 @@ public/
   js/games.js       Spiele-Oberfläche (Auswahl, Kartenduell, Fragen, Dies oder Das)
   js/games/         Oberfläche von Wer bin ich?, Kniffel, Schach und Mühle
   js/profile.js     Prompts schreiben (Startseite) und anzeigen (Anruf)
-test/               Tests für Matching und Spiele (node:test)
+test/               Tests für Matching, Spiele und Server (node:test)
 ```
 
 **Wie „erst Stimme, dann Kamera“ technisch funktioniert:** Beim Verbindungsaufbau

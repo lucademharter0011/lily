@@ -10,9 +10,11 @@ import { nativePlugin, callService, prepareAudioRoute, openAppSettings } from '.
 
 const params = new URLSearchParams(location.search);
 
+// Nur falls ein älterer Server beim Verbinden keine mitschickt.
+const DEFAULT_ICE = [{ urls: 'stun:stun.l.google.com:19302' }];
+
 const state = {
   demo: params.has('demo'),
-  iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
   profile: null,
   mic: null,
   camTrack: null,
@@ -80,7 +82,6 @@ async function connect({ askLocalNetwork = false } = {}) {
     clearTimeout(slow);
     reconnectDelay = 500;
     setServerState('ok');
-    loadConfig();
     if (state.searching) send({ type: 'join', profile: state.profile });
   };
   socket.onmessage = (e) => {
@@ -167,6 +168,11 @@ const serverInput = $('#server-url');
 const serverStateEl = $('#server-state');
 
 function setServerState(s) {
+  if (s === 'ok') $('#search-note').hidden = true;
+  if (s === 'down') {
+    $('#search-note').hidden = false;
+    el.online.textContent = '–';
+  }
   if (!isNativeApp) return;
   serverStateEl.className = `server-state ${s}`;
   serverStateEl.textContent = {
@@ -380,7 +386,8 @@ function onPaired(msg) {
   selectTab(msg.partner.prompts && msg.partner.prompts.length ? 'profile' : 'games');
 
   state.call = new Call({
-    iceServers: state.iceServers,
+    iceServers: msg.iceServers || DEFAULT_ICE,
+    relayOnly: msg.relayOnly,
     audioTrack: state.mic.getAudioTracks()[0],
     initiator: msg.initiator,
     sendSignal: (data) => send({ type: 'signal', data }),
@@ -738,16 +745,6 @@ document.addEventListener('pointerdown', () => {
 }, { passive: true });
 
 // ---------- Los ----------
-async function loadConfig() {
-  try {
-    const res = await fetch(`${serverBase()}/config`);
-    const cfg = await res.json();
-    if (Array.isArray(cfg.iceServers)) state.iceServers = cfg.iceServers;
-  } catch {
-    /* Standard-STUN bleibt */
-  }
-}
-
 function init() {
   loadProfile();
   if (state.demo) $('#start-hint').textContent = 'Demo-Modus: Testton statt Mikrofon, gezeichnete Kamera.';

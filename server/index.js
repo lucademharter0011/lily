@@ -5,72 +5,141 @@ const http = require('http');
 const express = require('express');
 const { WebSocketServer } = require('ws');
 const { Lobby } = require('./lobby');
+const { IceServers } = require('./ice');
 
-const PORT = Number(process.env.PORT) || 3000;
+// Ein Gespräch aufzubauen braucht kurz viele Nachrichten, danach sind es wenige.
+// Wer dauerhaft mehr schickt, ist kein Mensch.
+const MESSAGE_BURST = 200;
+const MESSAGES_PER_SECOND = 20;
 
-// STUN reicht im selben Netz. Für echte Nutzer hinter strengen NATs braucht es
-// zusätzlich einen TURN-Server, z. B. ICE_SERVERS='[{"urls":"turn:…","username":"…","credential":"…"}]'
-function loadIceServers() {
-  if (process.env.ICE_SERVERS) {
-    try {
-      return JSON.parse(process.env.ICE_SERVERS);
-    } catch {
-      console.warn('ICE_SERVERS ist kein gültiges JSON, nutze Standard-STUN.');
-    }
-  }
-  return [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
+const SECURITY_HEADERS = {
+  // Nur eigene Skripte – selbst wenn jemand Code in ein Profil schmuggelt, läuft er nicht.
+  'Content-Security-Policy': [
+    "default-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "media-src 'self' blob:",
+    "connect-src 'self' ws: wss:",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; '),
+  // Niemand darf lily unsichtbar in eine fremde Seite einbauen (Klick-Fallen).
+  'X-Frame-Options': 'DENY',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=()',
+  'Strict-Transport-Security': 'max-age=15552000', // gilt nur bei HTTPS
+};
+
+function messageBudget() {
+  let left = MESSAGE_BURST;
+  let at = Date.now();
+  return () => {
+    const now = Date.now();
+    left = Math.min(MESSAGE_BURST, left + ((now - at) / 1000) * MESSAGES_PER_SECOND);
+    at = now;
+    if (left < 1) return false;
+    left--;
+    return true;
+  };
 }
 
-const lobby = new Lobby({
-  skipCooldownMs: Number(process.env.SKIP_COOLDOWN_MS) || undefined,
-});
+function createServer({ ice = new IceServers(), skipCooldownMs } = {}) {
+  const lobby = new Lobby({ skipCooldownMs, iceConfig: () => ice.config() });
 
-const app = express();
-app.disable('x-powered-by');
-app.use(express.static(path.join(__dirname, '..', 'public')));
-
-// Die Android-App lädt ihre Seite aus der App selbst und fragt den Server
-// daher von einer anderen Adresse aus an – das muss erlaubt sein.
-const allowAnyOrigin = (req, res, next) => {
-  res.set('Access-Control-Allow-Origin', '*');
-  next();
-};
-app.get('/config', allowAnyOrigin, (req, res) => res.json({ iceServers: loadIceServers() }));
-app.get('/health', allowAnyOrigin, (req, res) => res.json({ ok: true, online: lobby.onlineCount() }));
-
-const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024 });
-
-wss.on('connection', (ws) => {
-  const client = lobby.connect(ws);
-  ws.isAlive = true;
-  ws.on('pong', () => { ws.isAlive = true; });
-  ws.on('message', (raw) => {
-    let msg;
-    try {
-      msg = JSON.parse(raw.toString());
-    } catch {
-      return;
-    }
-    if (msg && typeof msg.type === 'string') lobby.handle(client, msg);
+  const app = express();
+  app.disable('x-powered-by');
+  app.use((req, res, next) => {
+    res.set(SECURITY_HEADERS);
+    next();
   });
-  ws.on('close', () => lobby.disconnect(client));
-  ws.on('error', () => {});
-});
+  app.use(express.static(path.join(__dirname, '..', 'public')));
+  app.get('/health', (req, res) => res.json({ ok: true, online: lobby.onlineCount() }));
 
-// Tote Verbindungen (Tab geschlossen, Netz weg) aufräumen.
-const heartbeat = setInterval(() => {
-  for (const ws of wss.clients) {
-    if (!ws.isAlive) {
-      ws.terminate();
-      continue;
+  const server = http.createServer(app);
+  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024 });
+
+  wss.on('connection', (ws) => {
+    const client = lobby.connect(ws);
+    const mayProceed = messageBudget();
+    ws.isAlive = true;
+    ws.on('pong', () => { ws.isAlive = true; });
+    ws.on('message', (raw) => {
+      if (ws.readyState !== ws.OPEN) return;
+      if (!mayProceed()) {
+        ws.close(1008, 'Zu viele Nachrichten');
+        return;
+      }
+      let msg;
+      try {
+        msg = JSON.parse(raw.toString());
+      } catch {
+        return;
+      }
+      if (!msg || typeof msg.type !== 'string') return;
+      // Eine kaputte Nachricht darf nie den Server für alle beenden.
+      try {
+        lobby.handle(client, msg);
+      } catch (err) {
+        console.error('[Fehler]', JSON.stringify(msg.type.slice(0, 30)), err.message);
+      }
+    });
+    ws.on('close', () => lobby.disconnect(client));
+    ws.on('error', () => {});
+  });
+
+  // Tote Verbindungen (Tab geschlossen, Netz weg) aufräumen.
+  const heartbeat = setInterval(() => {
+    for (const ws of wss.clients) {
+      if (!ws.isAlive) {
+        ws.terminate();
+        continue;
+      }
+      ws.isAlive = false;
+      ws.ping();
     }
-    ws.isAlive = false;
-    ws.ping();
-  }
-}, 15_000); // wechselt jemand vom WLAN ins Mobilnetz, wartet die andere Person höchstens 30 s
-wss.on('close', () => clearInterval(heartbeat));
+  }, 15_000); // wechselt jemand vom WLAN ins Mobilnetz, wartet die andere Person höchstens 30 s
 
-server.listen(PORT, () => {
-  console.log(`lily läuft auf http://localhost:${PORT}`);
-});
+  // Neue Version oder Neustart: alle sauber trennen, dann verbinden sie sich sofort neu.
+  function close() {
+    clearInterval(heartbeat);
+    ice.stop();
+    for (const ws of wss.clients) ws.close(1001, 'Server startet neu');
+    wss.close();
+    return new Promise((resolve) => {
+      server.close(resolve);
+      server.closeIdleConnections();
+      setTimeout(() => {
+        for (const ws of wss.clients) ws.terminate();
+        server.closeAllConnections();
+      }, 3000).unref();
+    });
+  }
+
+  return { server, close };
+}
+
+if (require.main === module) {
+  const port = Number(process.env.PORT) || 3000;
+  const ice = new IceServers();
+  const { server, close } = createServer({
+    ice,
+    skipCooldownMs: Number(process.env.SKIP_COOLDOWN_MS) || undefined,
+  });
+  // Erst die TURN-Daten, dann öffnen – sonst liefe das erste Gespräch noch ohne.
+  ice.start().then(() => {
+    server.listen(port, () => {
+      const { iceServers, relayOnly } = ice.config();
+      const turn = JSON.stringify(iceServers).includes('"turn');
+      console.log(`lily läuft auf http://localhost:${port}`);
+      console.log(`Verbindungen: ${turn ? `mit TURN${relayOnly ? ', IP-Adressen verborgen' : ''}` : 'nur STUN (gut fürs eigene WLAN)'}`);
+    });
+  });
+  for (const signal of ['SIGTERM', 'SIGINT']) {
+    process.once(signal, () => close().then(() => process.exit(0)));
+  }
+}
+
+module.exports = { createServer };

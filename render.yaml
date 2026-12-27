@@ -1,0 +1,27 @@
+# Bauplan für den lily-Server bei Render (https://render.com).
+# Anleitung: README.md, Abschnitt „Server ins Internet bringen“.
+services:
+  - type: web
+    name: lily-dating
+    runtime: node
+    region: frankfurt
+    # Kostenlos. Schläft nach 15 Minuten ohne Besucher ein und braucht dann etwa eine
+    # Minute zum Aufwachen. Für echten Betrieb „0.5c-512mb“ eintragen (kostet Geld).
+    plan: free
+    branch: main
+    buildCommand: npm ci --omit=dev
+    startCommand: node server/index.js
+    healthCheckPath: /health
+    # Jeder neue Stand auf main geht automatisch online.
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      # Gespräche nur über TURN, damit Fremde keine IP-Adressen voneinander sehen.
+      - key: RELAY_ONLY
+        value: "1"
+      # Beides kommt von Cloudflare und wird beim Einrichten abgefragt. Nie hier eintragen!
+      - key: TURN_KEY_ID
+        sync: false
+      - key: TURN_KEY_API_TOKEN
+        sync: false
