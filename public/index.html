@@ -69,6 +69,8 @@
       <p class="search-title">Wir suchen jemanden für dich …</p>
       <p class="search-sub"><span id="online-count">–</span> online</p>
       <p class="search-note" id="search-note" role="status" hidden>Der Server ist gerade nicht erreichbar. Wir versuchen es weiter – nach einer Pause braucht er manchmal eine Minute.</p>
+      <p class="search-range" id="search-range" hidden></p>
+      <button class="btn small" id="btn-wide" hidden>Überall suchen</button>
       <button class="btn ghost" id="btn-cancel">Abbrechen</button>
       <button class="link-btn" id="btn-report-last" hidden></button>
     </div>
@@ -99,7 +101,10 @@
             <div class="stamp nope">WEITER</div>
             <div class="partner-info">
               <div class="partner-name"><span id="partner-name">…</span><span class="age" id="partner-age"></span></div>
-              <div class="partner-status" id="partner-status">Verbinde …</div>
+              <div class="partner-line">
+                <div class="partner-status" id="partner-status">Verbinde …</div>
+                <span class="partner-dist" id="partner-dist" hidden></span>
+              </div>
             </div>
             <video id="local-video" playsinline autoplay muted></video>
             <div class="react-sky" id="react-sky" aria-hidden="true"></div>
@@ -216,6 +221,31 @@
             <label><input type="radio" name="seeking" value="all"><span>Alle</span></label>
           </div>
         </fieldset>
+
+        <div class="field place">
+          <label for="place-input">Dein Standort</label>
+          <div class="place-row">
+            <input id="place-input" maxlength="60" required placeholder="Stadt suchen" role="combobox" aria-expanded="false" aria-controls="place-list" aria-autocomplete="list" spellcheck="false">
+            <button type="button" class="btn small" id="btn-locate" title="Meinen Standort verwenden" aria-label="Meinen Standort verwenden">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+            </button>
+          </div>
+          <ul class="place-list" id="place-list" role="listbox" aria-label="Orte" hidden></ul>
+          <div class="map empty" id="map" tabindex="0" role="application" aria-label="Karte. Mit den Pfeiltasten verschieben, mit Plus und Minus zoomen.">
+            <div class="map-tiles" aria-hidden="true"></div>
+            <div class="map-circle" hidden></div>
+            <svg class="map-pin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-6.6 7-12a7 7 0 0 0-14 0c0 5.4 7 12 7 12z"/><circle cx="12" cy="10" r="2.6"/></svg>
+            <p class="map-hint">Wo bist du? Schieb die Karte oder nimm deinen Standort.</p>
+            <div class="map-zoom">
+              <button type="button" data-zoom="1" aria-label="Näher heran">+</button>
+              <button type="button" data-zoom="-1" aria-label="Weiter weg">−</button>
+            </div>
+            <a class="map-source" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>
+          </div>
+          <label for="range-input" class="range-label">Umkreis <b id="range-text">Überall</b></label>
+          <input id="range-input" class="range" type="range" min="0" max="13" step="1" value="13">
+          <small>Andere sehen nicht deinen Standort, nur ungefähr, wie weit ihr auseinander seid.</small>
+        </div>
 
         <section class="prompts" aria-labelledby="prompts-title">
           <div class="prompts-head"><h2 id="prompts-title">Deine Prompts</h2><span>freiwillig</span></div>

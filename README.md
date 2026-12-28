@@ -293,6 +293,15 @@ Neue Vorschläge kommen in `public/js/profile.js` (`PROMPTS`), neue Fragen in
 `server/games/questions.js` (`CATEGORIES`), neue Figuren für „Wer bin ich?“ in
 `server/games/whoami.js` (`CATEGORIES`).
 
+**Standort und Umkreis:** Die Karte (`public/js/map.js`) zeigt Bilder von OpenStreetMap. Das ist
+kostenlos, aber ohne Garantie: Bei vielen Nutzern braucht es einen bezahlten Anbieter
+(`TILES` in `map.js` und `img-src` in `server/index.js`). Der Standort wird schon auf dem
+Gerät auf etwa einen Kilometer gerundet. Die Ortssuche läuft auf dem eigenen Server (`server/places.js`,
+`server/data/orte.tsv`). Verbunden wird nur, wenn die Entfernung in beide Umkreise passt.
+Die andere Person sieht nur eine gerundete Entfernung. Die Ortsliste stammt von
+[GeoNames](https://www.geonames.org) (CC BY 4.0, gekürzt und teils eingedeutscht) und
+lässt sich mit `scripts/orte.js` neu bauen.
+
 **Aufnahmen und GIFs:** Aufnahmen liegen in IndexedDB. Die aus dem Profil gehen einmal je
 Verbindung an den Server, die andere Person lädt sie erst beim Antippen. Sprachnachrichten
 wartet der Server im Arbeitsspeicher ab, bis sie zugestellt sind. Eigene Sticker werden
@@ -312,4 +321,4 @@ wenn sie erraten ist. Wer ein Spiel startet, beginnt.
 - Konten und gespeicherte Matches, damit man sich wiederfinden kann
 - Moderation: Meldungen speichern und auswerten, Sperren
 - Weitere Spiele (z. B. Zeichnen & Raten, Wahrheit oder Pflicht light)
-- Filter nach Alter und Entfernung
+- Filter nach Alter

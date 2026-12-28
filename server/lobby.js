@@ -5,6 +5,7 @@ const { createGame, GAME_NAMES } = require('./games');
 const { Moderation, deviceKey, hash } = require('./moderation');
 const { Contacts } = require('./contacts');
 const { cleanAudio, cleanImage, cleanGif, REACTIONS } = require('./media');
+const { cleanSpot, cleanRange, nearestPlace, searchPlaces, distance, roughDistance } = require('./places');
 
 const GENDERS = ['w', 'm', 'd'];
 const SEEKING = ['w', 'm', 'all'];
@@ -57,7 +58,10 @@ function validateProfile(p, clips) {
   if (!name) return null;
   if (!Number.isInteger(age) || age < 18 || age > 99) return null;
   if (!GENDERS.includes(p.gender) || !SEEKING.includes(p.seeking)) return null;
-  return { name, age, gender: p.gender, seeking: p.seeking, prompts: cleanPrompts(p.prompts, clips) };
+  // Ältere Apps kennen Standort und Umkreis noch nicht.
+  const place = cleanSpot(p.place);
+  const range = place ? cleanRange(p.range) : 0;
+  return { name, age, gender: p.gender, seeking: p.seeking, place, range, prompts: cleanPrompts(p.prompts, clips) };
 }
 
 // Meldungen landen auch im Log, deshalb steht dort nur, dass es eine Aufnahme gibt.
@@ -68,6 +72,13 @@ const promptForReport = ({ title, text, audio }) => ({
 
 function wants(seeking, gender) {
   return seeking === 'all' || seeking === gender;
+}
+
+// Beide Umkreise müssen passen. Wer keinen Standort angibt, trifft nur Leute, die überall suchen.
+function inRange(a, b) {
+  const limit = Math.min(a.range || Infinity, b.range || Infinity);
+  if (limit === Infinity) return true;
+  return Boolean(a.place && b.place) && distance(a.place, b.place) <= limit;
 }
 
 class Lobby {
@@ -139,6 +150,8 @@ class Lobby {
       case 'chat:got': return this.contacts.received(client, msg.chat, msg.id);
       case 'chat:leave': return this.contacts.leave(client, msg.chat);
       case 'chat': return this.chat(client, msg);
+      case 'place:search': return client.send({ type: 'place:results', q: cleanText(msg.q, 60), items: searchPlaces(msg.q) });
+      case 'place:near': return this.nearPlace(client, msg);
       case 'clip:put': return this.putClip(client, msg);
       case 'clip:get': return this.getClip(client, msg.id);
       case 'react': return this.react(client, msg.e);
@@ -207,6 +220,7 @@ class Lobby {
     if (a === b || !a.profile || !b.profile) return false;
     if (!wants(a.profile.seeking, b.profile.gender)) return false;
     if (!wants(b.profile.seeking, a.profile.gender)) return false;
+    if (!inRange(a.profile, b.profile)) return false;
     if (this.hasBlocked(a, b) || this.hasBlocked(b, a)) return false;
     for (const id of a.chats) if (b.chats.has(id)) return false; // die beiden schreiben sich schon
     return !this.recentlySkipped(a, b) && !this.recentlySkipped(b, a);
@@ -243,15 +257,17 @@ class Lobby {
         call: room.id,
         ref: this.refFor(me, other),
         initiator: me === a,
-        partner: this.publicProfile(other),
+        partner: this.publicProfile(other, me),
         ...ice,
       });
     }
   }
 
-  publicProfile(client) {
-    const { name, age, prompts } = client.profile;
-    return { name, age, prompts };
+  // Der Standort selbst bleibt geheim, die andere Person erfährt nur die ungefähre Entfernung.
+  publicProfile(client, viewer) {
+    const { name, age, prompts, place } = client.profile;
+    const from = viewer.profile.place;
+    return { name, age, prompts, ...(place && from && { distance: roughDistance(from, place) }) };
   }
 
   partnerOf(client) {
@@ -367,6 +383,11 @@ class Lobby {
     }
     const clean = cleanText(text, MAX_CHAT);
     return clean ? { text: clean } : null;
+  }
+
+  nearPlace(client, { lat, lon }) {
+    const spot = cleanSpot({ lat, lon });
+    if (spot) client.send({ type: 'place:near', ...spot, name: nearestPlace(spot) });
   }
 
   // ---------- Aufnahmen im Profil ----------

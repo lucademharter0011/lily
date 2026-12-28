@@ -28,7 +28,7 @@ test('Profil-Validierung lehnt Minderjährige und Unsinn ab', () => {
   assert.equal(validateProfile({ ...anna, age: 17 }), null);
   assert.equal(validateProfile({ ...anna, name: '   ' }), null);
   assert.equal(validateProfile({ ...anna, gender: 'x' }), null);
-  assert.deepEqual(validateProfile({ ...anna, name: '  Anna\n ' }), { ...anna, prompts: [] });
+  assert.deepEqual(validateProfile({ ...anna, name: '  Anna\n ' }), { ...anna, place: null, range: 0, prompts: [] });
 });
 
 test('Prompts werden gesäubert, begrenzt und Unvollständige weggelassen', () => {

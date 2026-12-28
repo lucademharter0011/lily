@@ -65,7 +65,7 @@ Wer die alte Testversion auf dem Handy hat, muss sie vorher deinstallieren.
 | Zielgruppe | nur **18 und älter**, dazu den Zugriff für Minderjährige sperren |
 | Kategorie | **Dating** |
 | Kinderschutz-Standards | `https://lily-dating.onrender.com/kinderschutz`, Kontakt: dein Name und deine E-Mail |
-| Altersfreigabe | Kommunikation/Soziales. Nutzer können miteinander sprechen: Ja. Standort: Nein. Käufe: Nein |
+| Altersfreigabe | Kommunikation/Soziales. Nutzer können miteinander sprechen: Ja. Standort: Ja, nur die ungefähre Entfernung. Käufe: Nein |
 | Werbe-ID | Nein |
 | Behörden-, Finanz-, Gesundheits-App | Nein |
 
@@ -74,7 +74,7 @@ Wer die alte Testversion auf dem Handy hat, muss sie vorher deinstallieren.
 ```
 No login is needed. lily connects two people who are online at the same time.
 To test a call, open https://lily-dating.onrender.com in a desktop browser as the second person:
-accept the terms, enter a first name, an age of 18 or more, choose "Divers" and "Alle", then press the pink button and allow the microphone.
+accept the terms, enter a first name, an age of 18 or more, choose "Divers" and "Alle", type "Wien" into the location field and pick it from the list, then press the pink button and allow the microphone.
 Do the same in the app. Both are connected within seconds.
 Swipe right on both sides to turn on the cameras. The flag icon opens "report" and "block".
 ```
@@ -95,6 +95,7 @@ lily is a voice call app. When the user starts a call and then switches to anoth
 | Datentyp | Nur kurz verarbeitet? | Nötig? | Zweck |
 | --- | --- | --- | --- |
 | Name | Nein (steht in Meldungen) | Ja | App-Funktion, Sicherheit |
+| Ungefährer Standort (Karte, Suche oder GPS, gerundet) | Ja | Ja | App-Funktion |
 | Sexuelle Orientierung | Ja | Ja | App-Funktion |
 | Andere personenbezogene Daten (Alter, Geschlecht) | Nein (Alter steht in Meldungen) | Ja | App-Funktion, Sicherheit |
 | Sprachaufnahmen (Prompts, Sprachnachrichten) | Nein (bis zur Zustellung gespeichert) | Nein | App-Funktion |

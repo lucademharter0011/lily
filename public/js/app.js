@@ -8,6 +8,7 @@ import { PromptEditor, renderPartnerProfile } from './profile.js';
 import { setupChats, newId } from './chats.js';
 import { setupGifs, gifHtml, isSticker } from './gifs.js';
 import { imageHtml, rememberImage, forgetImage, ownStickers } from './images.js';
+import { setupPlace, rangeText, distanceText } from './place.js';
 import { setupCallReactions } from './reactions.js';
 import { clips, promptClip } from './clips.js';
 import { setVoiceDemo, setVoiceLoader, cancelRecording, stopVoice } from './voice.js';
@@ -193,7 +194,7 @@ async function join() {
     if (clip) send({ type: 'clip:put', id, ...clip });
   }
   uploaded = new Set(used); // andere vergisst der Server beim Beitreten
-  send({ type: 'join', profile: state.profile, device: state.device, blocked: blockedRefs() });
+  send({ type: 'join', profile: { ...state.profile, ...(state.wide && { range: 0 }) }, device: state.device, blocked: blockedRefs() });
 }
 
 // Aufnahmen der anderen Person kommen erst, wenn man sie antippt.
@@ -268,6 +269,13 @@ function handle(msg) {
     case 'queued':
       el.online.textContent = msg.online;
       if (state.searching && currentScreen() !== 'chats') showScreen('search');
+      showRange();
+      break;
+    case 'place:results':
+      place.onResults(msg);
+      break;
+    case 'place:near':
+      place.onNear(msg);
       break;
     case 'paired':
       onPaired(msg);
@@ -364,6 +372,12 @@ const games = new GamesPanel($('#panel-games'), {
 // ---------- Start ----------
 const promptEditor = new PromptEditor({ onChange: () => showMe() });
 
+const saveProfile = () => {
+  localStorage.setItem('lily.profile', JSON.stringify(readBasics()));
+  showMe();
+};
+const place = setupPlace({ send, onChange: () => saveProfile() });
+
 function loadProfile() {
   try {
     const saved = JSON.parse(localStorage.getItem('lily.profile'));
@@ -371,6 +385,7 @@ function loadProfile() {
     const f = el.form.elements;
     f.name.value = saved.name || '';
     f.age.value = saved.age || '';
+    place.load(saved);
     for (const key of ['gender', 'seeking']) {
       const input = el.form.querySelector(`input[name="${key}"][value="${saved[key]}"]`);
       if (input) input.checked = true;
@@ -387,6 +402,7 @@ const readBasics = () => {
     age: Number(f.get('age')) || '',
     gender: f.get('gender'),
     seeking: f.get('seeking'),
+    ...place.value(),
   };
 };
 
@@ -403,18 +419,18 @@ function showMe() {
   const me = readBasics();
   $('#me-card').hidden = !complete;
   $('#new-hint').hidden = complete;
-  $('#btn-start span').textContent = complete ? 'Mikrofon an & loslegen' : 'Profil anlegen';
+  $('#btn-start span').textContent = complete ? 'Mikrofon an & loslegen' : me.name ? 'Profil ergänzen' : 'Profil anlegen';
+  $('#new-hint').textContent = me.name ? 'In deinem Profil fehlt noch etwas, zum Beispiel dein Standort.' : 'Leg zuerst kurz dein Profil an. Das dauert keine Minute.';
   if (!complete) return;
   const n = promptEditor.value().length;
   $('#me-card i').textContent = [...me.name][0];
   $('#me-card b').textContent = `${me.name}, ${me.age}`;
-  $('#me-card small').textContent = `Sucht ${{ w: 'Frauen', m: 'Männer', all: 'alle' }[me.seeking]} · ${n === 1 ? '1 Prompt' : `${n || 'keine'} Prompts`}`;
+  $('#me-card small').textContent = `Sucht ${{ w: 'Frauen', m: 'Männer', all: 'alle' }[me.seeking]} · ${me.range ? `${rangeText(me.range)} um ${me.place.name}` : me.place.name} · ${n === 1 ? '1 Prompt' : `${n || 'keine'} Prompts`}`;
 }
 
 el.form.addEventListener('input', (e) => {
   if (e.target.closest('#prompt-list')) return; // speichert der Editor
-  localStorage.setItem('lily.profile', JSON.stringify(readBasics()));
-  showMe();
+  saveProfile();
 });
 el.form.addEventListener('submit', (e) => {
   e.preventDefault(); // der Browser hat schon geprüft, ob alles ausgefüllt ist
@@ -487,8 +503,31 @@ $('#btn-demo').addEventListener('click', () => {
   startWithMic();
 });
 
+// Zeigt den Umkreis. Findet sich darin eine Weile niemand, kann man ihn für diese Suche aufheben.
+let wideTimer = null;
+function showRange() {
+  const { place: from, range } = state.profile;
+  const limited = Boolean(range) && !state.wide;
+  $('#search-range').hidden = !range;
+  $('#search-range').textContent = limited ? `Im Umkreis von ${rangeText(range)} um ${from.name}` : 'Wir suchen gerade überall.';
+  $('#btn-wide').hidden = true;
+  clearTimeout(wideTimer);
+  if (!limited) return;
+  wideTimer = setTimeout(() => {
+    $('#search-range').textContent = `Im Umkreis von ${rangeText(range)} um ${from.name} ist gerade niemand frei.`;
+    $('#btn-wide').hidden = false;
+  }, 15000);
+}
+$('#btn-wide').addEventListener('click', () => {
+  state.wide = true;
+  showRange();
+  join();
+});
+
 function startSearch() {
   state.searching = true;
+  state.wide = false;
+  showRange();
   showScreen('search');
   join();
 }
@@ -527,6 +566,9 @@ function onPaired(msg) {
 
   el.partnerName.textContent = msg.partner.name;
   el.partnerAge.textContent = msg.partner.age;
+  const { distance } = msg.partner;
+  $('#partner-dist').hidden = distance === undefined;
+  $('#partner-dist').textContent = distance === undefined ? '' : distanceText(distance);
   setStatus('Verbinde …');
   el.card.className = 'partner-card';
   el.likeHint.hidden = true;

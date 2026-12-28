@@ -25,7 +25,7 @@ const SECURITY_HEADERS = {
   'Content-Security-Policy': [
     "default-src 'self'",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https://*.giphy.com",
+    "img-src 'self' data: blob: https://*.giphy.com https://tile.openstreetmap.org",
     "media-src 'self' blob:",
     "connect-src 'self' ws: wss: https://api.giphy.com",
     "object-src 'none'",
@@ -37,7 +37,7 @@ const SECURITY_HEADERS = {
   'X-Frame-Options': 'DENY',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
-  'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=()',
+  'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=(self)',
   'Strict-Transport-Security': 'max-age=15552000', // gilt nur bei HTTPS
 };
 
