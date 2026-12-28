@@ -36,8 +36,8 @@ kennenlernen. Erst wenn **beide** nach rechts swipen, gehen die Kameras an.
    - **Rechts** – Like. Die andere Person sieht sofort, dass du sie magst und wartest.
      Swipt sie auch nach rechts: **Match** – beide Kameras gehen an.
    - **Nach dem Match noch einmal rechts** – der Chat bleibt gespeichert, und die nächste
-     Person kommt. Behält die andere Person ihn auch, könnt ihr euch unter „Deine Chats“
-     weiter schreiben. **Links** – nächste Person, ohne Chat.
+     Person kommt. Behält die andere Person ihn auch, könnt ihr euch unter „Chats“
+     weiter schreiben, auch mit Sprachnachrichten und GIFs. **Links** – nächste Person, ohne Chat.
 5. Außerdem: Chat, Stummschalten, Kamera aus/an nach dem Match, Person melden oder
    blockieren (auch noch direkt nach dem Gespräch).
 
@@ -255,7 +255,7 @@ render.yaml         Bauplan für den Server im Internet (Render)
 scripts/android.mjs Baut die App und trägt die Server-Adresse ein
 capacitor.config.json
 public/
-  index.html        Start, Suche, Anruf, Overlays
+  index.html        Suche, Chats, Profil, Anruf, Overlays
   app-config.js     Server-Adresse der App (hier leer, kommt beim Bauen hinein)
   error.html        Hinweis in der App, wenn der eingebaute Browser zu alt ist
   css/style.css
@@ -269,7 +269,11 @@ public/
   js/games.js       Spiele-Oberfläche (Auswahl, Kartenduell, Fragen, Dies oder Das)
   js/games/         Oberfläche von Wer bin ich?, Würfelpoker, Schach und Mühle
   js/safety.js      Zustimmung, Melden, Blockieren, Daten löschen
-  js/profile.js     Prompts schreiben (Startseite) und anzeigen (Anruf)
+  js/profile.js     Prompts schreiben und aufnehmen (Profil) und anzeigen (Anruf)
+  js/chats.js       Gespeicherte Chats mit Text, GIFs und Sprachnachrichten
+  js/voice.js       Aufnehmen und Abspielen
+  js/clips.js       Speicher für Aufnahmen (IndexedDB)
+  js/gifs.js        GIF-Auswahl und eingebaute Reaktionen
 test/               Tests für Matching, Spiele und Server (node:test)
 ```
 
@@ -285,6 +289,13 @@ weitergibt. Wird jemand gemeldet, stehen die Prompts mit in der Meldung.
 Neue Vorschläge kommen in `public/js/profile.js` (`PROMPTS`), neue Fragen in
 `server/games/questions.js` (`CATEGORIES`), neue Figuren für „Wer bin ich?“ in
 `server/games/whoami.js` (`CATEGORIES`).
+
+**Aufnahmen und GIFs:** Aufnahmen liegen in IndexedDB. Die aus dem Profil gehen einmal je
+Verbindung an den Server, die andere Person lädt sie erst beim Antippen. Sprachnachrichten
+wartet der Server im Arbeitsspeicher ab, bis sie zugestellt sind. Im GIF-Fenster gibt es immer
+eigene animierte Reaktionen (`public/js/gifs.js`). Für die große GIF-Suche trägst du bei Render
+unter **Environment** einen Schlüssel als `KLIPY_API_KEY` ein, den es kostenlos auf
+<https://partner.klipy.com> gibt. Testschlüssel erlauben 100 Anfragen pro Stunde.
 
 **Spiele:** Die Regeln laufen nur auf dem Server. Er prüft jeden Zug und schickt
 jeder Person nur, was sie sehen darf – die eigene Figur bei „Wer bin ich?“ also erst,

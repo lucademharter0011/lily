@@ -6,6 +6,7 @@ const express = require('express');
 const { WebSocketServer } = require('ws');
 const { Lobby } = require('./lobby');
 const { IceServers } = require('./ice');
+const { Gifs } = require('./gifs');
 const { Moderation } = require('./moderation');
 const { legalPages, moderationPage } = require('./pages');
 
@@ -13,13 +14,19 @@ const { legalPages, moderationPage } = require('./pages');
 // Wer dauerhaft mehr schickt, ist kein Mensch.
 const MESSAGE_BURST = 200;
 const MESSAGES_PER_SECOND = 20;
+// Aufnahmen sind viel größer als alles andere. Sind es zu viele auf einmal, fallen sie weg;
+// das Gerät schickt sie beim nächsten Verbinden noch einmal.
+const MAX_MESSAGE = 768 * 1024;
+const BIG_MESSAGE = 64 * 1024;
+const BIG_BURST = 40;
+const BIG_PER_SECOND = 0.5;
 
 const SECURITY_HEADERS = {
   // Nur eigene Skripte – selbst wenn jemand Code in ein Profil schmuggelt, läuft er nicht.
   'Content-Security-Policy': [
     "default-src 'self'",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data:",
+    "img-src 'self' data: https://*.klipy.com https://*.klipy.co",
     "media-src 'self' blob:",
     "connect-src 'self' ws: wss:",
     "object-src 'none'",
@@ -35,12 +42,12 @@ const SECURITY_HEADERS = {
   'Strict-Transport-Security': 'max-age=15552000', // gilt nur bei HTTPS
 };
 
-function messageBudget() {
-  let left = MESSAGE_BURST;
+function messageBudget(burst, perSecond) {
+  let left = burst;
   let at = Date.now();
   return () => {
     const now = Date.now();
-    left = Math.min(MESSAGE_BURST, left + ((now - at) / 1000) * MESSAGES_PER_SECOND);
+    left = Math.min(burst, left + ((now - at) / 1000) * perSecond);
     at = now;
     if (left < 1) return false;
     left--;
@@ -48,9 +55,9 @@ function messageBudget() {
   };
 }
 
-function createServer({ ice = new IceServers(), skipCooldownMs, env = {} } = {}) {
+function createServer({ ice = new IceServers(), skipCooldownMs, env = {}, gifs = new Gifs({ key: env.KLIPY_API_KEY || '' }) } = {}) {
   const moderation = new Moderation({ dir: env.DATA_DIR });
-  const lobby = new Lobby({ skipCooldownMs, moderation, iceConfig: () => ice.config() });
+  const lobby = new Lobby({ skipCooldownMs, moderation, gifs, iceConfig: () => ice.config() });
 
   const app = express();
   app.disable('x-powered-by');
@@ -64,19 +71,23 @@ function createServer({ ice = new IceServers(), skipCooldownMs, env = {} } = {})
   app.get('/health', (req, res) => res.json({ ok: true, online: lobby.onlineCount() }));
 
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024 });
+  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_MESSAGE });
 
-  wss.on('connection', (ws) => {
+  wss.on('connection', (ws, req) => {
     const client = lobby.connect(ws);
-    const mayProceed = messageBudget();
+    const mayProceed = messageBudget(MESSAGE_BURST, MESSAGES_PER_SECOND);
+    const maySendBig = messageBudget(BIG_BURST, BIG_PER_SECOND);
     ws.isAlive = true;
     ws.on('pong', () => { ws.isAlive = true; });
+    // Lädt jemand im langsamen Netz eine Aufnahme hoch, kommt der Pong erst danach an.
+    req.socket.on('data', () => { ws.isAlive = true; });
     ws.on('message', (raw) => {
       if (ws.readyState !== ws.OPEN) return;
       if (!mayProceed()) {
         ws.close(1008, 'Zu viele Nachrichten');
         return;
       }
+      if (raw.length > BIG_MESSAGE && !maySendBig()) return;
       let msg;
       try {
         msg = JSON.parse(raw.toString());

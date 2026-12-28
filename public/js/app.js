@@ -1,4 +1,4 @@
-import { $, $$, esc, toast, showScreen, formatTime } from './ui.js';
+import { $, $$, esc, toast, showScreen, currentScreen, formatTime } from './ui.js';
 import { getMicStream, getCameraTrack, stopStream, mediaErrorText } from './media.js';
 import { Call } from './rtc.js';
 import { VoiceVisualizer } from './visualizer.js';
@@ -6,6 +6,9 @@ import { attachSwipe } from './swipe.js';
 import { GamesPanel } from './games.js';
 import { PromptEditor, renderPartnerProfile } from './profile.js';
 import { setupChats } from './chats.js';
+import { setupGifs, gifHtml } from './gifs.js';
+import { clips, promptClip } from './clips.js';
+import { setVoiceDemo, setVoiceLoader, cancelRecording, stopVoice } from './voice.js';
 import { deviceId, blockedRefs, hasConsent, setupSafety, showBanned } from './safety.js';
 import { isNativeApp, isStoreApp, serverBase, setServerBase, wsUrl, localNetworkAllowed } from './server.js';
 import { nativePlugin, callService, prepareAudioRoute, openAppSettings } from './native.js';
@@ -85,6 +88,7 @@ async function connect({ askLocalNetwork = false } = {}) {
   // Falsche Adresse oder PC aus: Der Browser selbst gäbe erst nach Minuten auf.
   const slow = setTimeout(() => dropConnection(socket), 10000);
   socket.onopen = () => {
+    uploaded = new Set();
     clearTimeout(slow);
     reconnectDelay = 500;
     setServerState('ok');
@@ -142,11 +146,13 @@ function checkConnection() {
   if (!serverPongs) return;
   clearTimeout(pongTimer);
   const asked = Date.now();
+  const waiting = socket.bufferedAmount;
   const patience = state.call ? 20000 : 8000;
   pongTimer = setTimeout(() => {
     // Viel zu spät dran? Dann hat das Handy geschlafen und die Antwort wartet
     // vielleicht schon – lieber noch einmal fragen.
-    if (Date.now() - asked > patience + 3000) checkConnection();
+    // Oder eine Aufnahme wird noch hochgeladen und die Leitung ist nur langsam.
+    if (Date.now() - asked > patience + 3000 || socket.bufferedAmount < waiting) checkConnection();
     else dropConnection(socket);
   }, patience);
 }
@@ -172,7 +178,41 @@ function send(msg) {
   return true;
 }
 
-const join = () => send({ type: 'join', profile: state.profile, device: state.device, blocked: blockedRefs() });
+// Aufnahmen aus dem Profil, die der Server über diese Verbindung schon hat
+let uploaded = new Set();
+
+async function join() {
+  const socket = ws;
+  const used = state.profile.prompts.filter((p) => p.audio).map((p) => p.audio.id);
+  for (const id of used) {
+    if (uploaded.has(id)) continue;
+    const clip = await clips.get(promptClip(id)).catch(() => null);
+    if (ws !== socket || !state.searching) return; // neu verbunden oder abgebrochen
+    if (clip) send({ type: 'clip:put', id, ...clip });
+  }
+  uploaded = new Set(used); // andere vergisst der Server beim Beitreten
+  send({ type: 'join', profile: state.profile, device: state.device, blocked: blockedRefs() });
+}
+
+// Aufnahmen der anderen Person kommen erst, wenn man sie antippt.
+const partnerClips = new Map(); // ID -> { promise, resolve }
+function partnerClip(key) {
+  const id = key.slice('partner:'.length);
+  if (!partnerClips.has(id)) {
+    const entry = {};
+    entry.promise = new Promise((resolve) => { entry.resolve = resolve; });
+    partnerClips.set(id, entry);
+    const failed = () => {
+      partnerClips.delete(id); // beim nächsten Tipp neu versuchen
+      entry.resolve(null);
+    };
+    const timer = setTimeout(failed, 20000);
+    entry.promise.then(() => clearTimeout(timer));
+    if (!send({ type: 'clip:get', id })) failed();
+  }
+  return partnerClips.get(id)?.promise ?? null;
+}
+setVoiceLoader('partner', partnerClip);
 
 // Server-Einstellung (nur in der App sichtbar)
 const serverBox = $('#server-box');
@@ -224,7 +264,7 @@ function handle(msg) {
       break;
     case 'queued':
       el.online.textContent = msg.online;
-      if (state.searching) showScreen('search');
+      if (state.searching && currentScreen() !== 'chats') showScreen('search');
       break;
     case 'paired':
       onPaired(msg);
@@ -245,7 +285,16 @@ function handle(msg) {
       onPartnerLeft(msg);
       break;
     case 'chat':
-      addChat(msg.text, 'them');
+      addChat(msg, 'them');
+      break;
+    case 'clip': {
+      const entry = partnerClips.get(msg.id);
+      if (!msg.clip) partnerClips.delete(msg.id);
+      if (entry) entry.resolve(msg.clip);
+      break;
+    }
+    case 'gif:results':
+      gifs.onResults(msg);
       break;
     case 'chat:active':
     case 'chat:msg':
@@ -279,7 +328,7 @@ function handle(msg) {
     case 'error':
       toast(msg.message);
       state.searching = false;
-      showScreen('start');
+      goHome();
       break;
     default:
       break;
@@ -310,7 +359,7 @@ const games = new GamesPanel($('#panel-games'), {
 });
 
 // ---------- Start ----------
-const promptEditor = new PromptEditor();
+const promptEditor = new PromptEditor({ onChange: () => showMe() });
 
 function loadProfile() {
   try {
@@ -328,17 +377,56 @@ function loadProfile() {
   }
 }
 
-el.form.addEventListener('submit', async (e) => {
-  e.preventDefault();
+const readBasics = () => {
   const f = new FormData(el.form);
-  const basics = {
+  return {
     name: String(f.get('name')).trim(),
-    age: Number(f.get('age')),
+    age: Number(f.get('age')) || '',
     gender: f.get('gender'),
     seeking: f.get('seeking'),
   };
-  localStorage.setItem('lily.profile', JSON.stringify(basics));
-  state.profile = { ...basics, prompts: promptEditor.value() }; // Prompts speichert der Editor selbst
+};
+
+// Leerzeichen allein sind kein Name.
+function profileComplete() {
+  const { name } = el.form.elements;
+  name.setCustomValidity(name.value && !name.value.trim() ? 'Bitte gib deinen Vornamen ein.' : '');
+  return el.form.checkValidity();
+}
+
+// Kurzfassung des eigenen Profils auf der Startseite
+function showMe() {
+  const complete = profileComplete();
+  const me = readBasics();
+  $('#me-card').hidden = !complete;
+  $('#new-hint').hidden = complete;
+  $('#btn-start span').textContent = complete ? 'Mikrofon an & loslegen' : 'Profil anlegen';
+  if (!complete) return;
+  const n = promptEditor.value().length;
+  $('#me-card i').textContent = [...me.name][0];
+  $('#me-card b').textContent = `${me.name}, ${me.age}`;
+  $('#me-card small').textContent = `Sucht ${{ w: 'Frauen', m: 'Männer', all: 'alle' }[me.seeking]} · ${n === 1 ? '1 Prompt' : `${n || 'keine'} Prompts`}`;
+}
+
+el.form.addEventListener('input', (e) => {
+  if (e.target.closest('#prompt-list')) return; // speichert der Editor
+  localStorage.setItem('lily.profile', JSON.stringify(readBasics()));
+  showMe();
+});
+el.form.addEventListener('submit', (e) => {
+  e.preventDefault(); // der Browser hat schon geprüft, ob alles ausgefüllt ist
+  navigate('search');
+});
+$('#me-card').addEventListener('click', () => navigate('profile'));
+
+$('#btn-start').addEventListener('click', async () => {
+  if (!profileComplete()) {
+    const untouched = !readBasics().name;
+    navigate('profile');
+    if (!untouched) el.form.reportValidity();
+    return;
+  }
+  state.profile = { ...readBasics(), prompts: promptEditor.value() };
   if (isNativeApp && !isStoreApp && !isConnected()) {
     serverBox.open = true;
     toast('Keine Verbindung zum lily-Server. Prüfe unten die Server-Adresse.', 4500);
@@ -346,6 +434,25 @@ el.form.addEventListener('submit', async (e) => {
   }
   await startWithMic();
 });
+
+// ---------- Navigation: Suche, Chats, Profil ----------
+function navigate(tab) {
+  if (state.call) return;
+  cancelRecording();
+  stopVoice();
+  chats.close();
+  if (tab === 'chats') return void chats.open(); // die Suche läuft dabei weiter
+  if (tab === 'profile') {
+    if (state.searching) {
+      cancelSearch();
+      toast('Suche angehalten, solange du dein Profil bearbeitest.');
+    }
+    showScreen('profile');
+    return;
+  }
+  showScreen(state.searching ? 'search' : 'start');
+}
+for (const b of $$('[data-nav]')) b.addEventListener('click', () => navigate(b.dataset.nav));
 
 async function startWithMic() {
   try {
@@ -373,6 +480,7 @@ $('#btn-retry-mic').addEventListener('click', () => {
 $('#btn-demo').addEventListener('click', () => {
   $('#media-overlay').hidden = true;
   state.demo = true;
+  setVoiceDemo(true);
   startWithMic();
 });
 
@@ -382,10 +490,11 @@ function startSearch() {
   join();
 }
 
-$('#btn-cancel').addEventListener('click', () => {
+function cancelSearch() {
   send({ type: 'cancel' });
   goHome();
-});
+}
+$('#btn-cancel').addEventListener('click', cancelSearch);
 
 function goHome() {
   state.searching = false;
@@ -397,8 +506,14 @@ function goHome() {
 
 // ---------- Anruf ----------
 function onPaired(msg) {
+  if (!state.searching) {
+    // Im selben Moment abgebrochen: Niemand soll auf uns warten.
+    send({ type: 'leave' });
+    return;
+  }
   teardownCall();
-  chats.close(); // sonst liefe das neue Gespräch unbemerkt dahinter
+  if (cancelRecording()) toast('Es geht los! Deine angefangene Aufnahme wurde verworfen.');
+  chats.close();
   state.searching = false;
   state.partner = msg.partner;
   state.lastCall = { call: msg.call, name: msg.partner.name, age: msg.partner.age, ref: msg.ref };
@@ -714,6 +829,9 @@ function teardownCall() {
   visualizer.stop();
   clearInterval(state.timer);
   games.reset();
+  gifs.cancel();
+  stopVoice();
+  partnerClips.clear();
   keepScreenOn(false);
   callService.stop();
 }
@@ -750,7 +868,10 @@ $('#btn-home').addEventListener('click', () => {
 // Melden und Blockieren: im Gespräch, nach dem Auflegen und während der nächsten Suche
 const safety = setupSafety({
   send,
-  onWipe: () => chats.leaveAll(),
+  async onWipe() {
+    chats.leaveAll();
+    await clips.clear().catch(() => {});
+  },
   onAvoid(person) {
     chats.remove(person.call);
     if (state.lastCall !== person) return; // aus einem gespeicherten Chat
@@ -763,7 +884,8 @@ const safety = setupSafety({
     showScreen('search');
   },
 });
-const chats = setupChats({ send, onReport: (person) => safety.openReport(person) });
+const gifs = setupGifs({ send });
+const chats = setupChats({ send, pickGif: () => gifs.pick(), onReport: (person) => safety.openReport(person) });
 
 for (const id of ['#btn-report', '#btn-report-last', '#btn-report-ended', '#btn-report-keep']) {
   $(id).addEventListener('click', () => { if (state.lastCall) safety.openReport(state.lastCall); });
@@ -789,16 +911,18 @@ function onBackButton() {
   }
   if (!hasConsent()) return void appPlugin.exitApp();
   if (open('#prompt-overlay')) return void promptEditor.closePicker();
+  if (open('#gif-overlay')) return void gifs.cancel();
   if (open('#color-overlay')) return void $('#color-overlay').click(); // Farbwahl abbrechen
   if (open('#media-overlay')) return void ($('#media-overlay').hidden = true);
-  if (open('#chats-overlay')) return void chats.back();
   if (open('#keep-overlay')) return void closeKeep(false);
   if (open('#ended-overlay')) return void $('#btn-home').click();
   if (state.call) {
     toast(state.matched ? 'Zum Auflegen tippe auf den roten Hörer.' : 'Zum Weiterziehen tippe auf ✕.');
     return;
   }
-  if (state.searching) return void $('#btn-cancel').click();
+  if (currentScreen() === 'chats' && chats.back()) return;
+  if (['chats', 'profile'].includes(currentScreen())) return void navigate('search');
+  if (state.searching) return void cancelSearch();
   appPlugin.exitApp();
 }
 
@@ -835,13 +959,15 @@ function resetChat() {
   el.chatDot.hidden = true;
 }
 
-function addChat(text, who) {
+// content: Text oder { text, gif }
+function addChat(content, who) {
+  const { text, gif } = typeof content === 'string' ? { text: content } : content;
   const empty = el.chatList.querySelector('.chat-empty');
   if (empty) empty.remove();
-  if (who !== 'sys') state.chatLog.push({ me: who === 'me', text, at: Date.now() });
+  if (who !== 'sys') state.chatLog.push({ me: who === 'me', text, ...(gif && { gif }), at: Date.now() });
   const li = document.createElement('li');
-  li.className = who;
-  li.innerHTML = esc(text);
+  li.className = gif ? `${who} has-gif` : who;
+  li.innerHTML = gif ? gifHtml(gif) : esc(text);
   el.chatList.append(li);
   el.chatList.scrollTop = el.chatList.scrollHeight;
   if (who === 'them' && !$('#panel-chat').classList.contains('active')) el.chatDot.hidden = false;
@@ -855,6 +981,13 @@ el.chatForm.addEventListener('submit', (e) => {
   addChat(text, 'me');
   el.chatInput.value = '';
 });
+$('#btn-call-gif').addEventListener('click', async () => {
+  const { call } = state;
+  const gif = await gifs.pick();
+  if (!gif || !call || state.call !== call) return;
+  send({ type: 'chat', gif });
+  addChat({ text: '', gif }, 'me');
+});
 
 // Autoplay-Sperre lösen, falls der Browser den Ton blockiert hat
 document.addEventListener('pointerdown', () => {
@@ -865,6 +998,9 @@ document.addEventListener('pointerdown', () => {
 // ---------- Los ----------
 async function init() {
   loadProfile();
+  showMe();
+  setVoiceDemo(state.demo);
+  clips.prune([...promptEditor.clipKeys(), ...chats.clipKeys()]).catch(() => {});
   $('#btn-demo').hidden = isStoreApp;
   if (state.demo) $('#start-hint').textContent = 'Demo-Modus: Testton statt Mikrofon, gezeichnete Kamera.';
   state.device = await deviceId(); // vor dem Verbinden, sonst greift eine Blockierung nicht

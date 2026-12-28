@@ -15,7 +15,15 @@ export function toast(text, ms = 3200) {
 
 export function showScreen(name) {
   for (const s of $$('.screen')) s.classList.toggle('active', s.id === `screen-${name}`);
+  const tab = name === 'start' ? 'search' : name;
+  document.body.classList.toggle('in-call', name === 'call'); // ohne Navigation
+  if (name !== 'chats') document.body.classList.remove('chat-open');
+  for (const b of $$('[data-nav]')) {
+    if (b.dataset.nav === tab) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  }
 }
+export const currentScreen = () => $('.screen.active').id.replace('screen-', '');
 
 export function formatTime(ms) {
   const s = Math.floor(ms / 1000);

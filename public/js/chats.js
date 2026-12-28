@@ -1,10 +1,15 @@
 // Gespeicherte Chats: Nach dem Match noch einmal nach rechts gewischt.
 // Der Verlauf liegt nur auf diesem Gerät. Der Server reicht Nachrichten weiter.
 
-import { $, $$, esc, toast } from './ui.js';
+import { $, $$, esc, toast, showScreen, currentScreen } from './ui.js';
+import { clips, chatClip } from './clips.js';
+import { gifHtml } from './gifs.js';
+import { startRecording, stopRecording, cancelRecording, stopVoice, voiceHtml, paintVoices, secsText } from './voice.js';
 
 const KEY = 'lily.chats';
 const MAX_MESSAGES = 500; // je Chat
+const MAX_AUDIO_SECS = 60;
+const MAX_WAITING_AUDIO = 20; // nicht zugestellte Sprachnachrichten, wie in server/contacts.js
 
 function load() {
   try {
@@ -18,21 +23,28 @@ function load() {
 const newId = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const timeText = (at) => new Date(at).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
 
+// Für die Liste und Hinweise
+const preview = (m) => (m.audio ? '🎤 Sprachnachricht' : m.gif ? 'GIF' : m.text);
+
 /**
  * send(msg) -> true, wenn die Nachricht rausging
+ * pickGif() -> Promise<GIF oder null>
  * onReport({ call, name, ref }): Person melden oder blockieren
  */
-export function setupChats({ send, onReport }) {
-  // { id, name, age, ref, active, ended, unread, draft, at, messages: [{ id, me, text, at, sent }] }
+export function setupChats({ send, pickGif, onReport }) {
+  // { id, name, age, ref, active, ended, unread, draft, at, messages: [{ id, me, text, gif?, audio?: { secs }, at, sent }] }
+  // Aufnahmen selbst liegen in clips.
   // active: beide haben behalten. sent: ist auf dem anderen Gerät angekommen.
   let list = load();
   let openId = null;
 
-  const overlay = $('#chats-overlay');
+  let recording = null; // Chat-ID, für die gerade aufgenommen wird
+  const form = $('#saved-form');
   const input = $('#saved-input');
   const deleteBtn = $('#btn-chat-delete');
   const find = (id) => list.find((c) => c.id === id);
-  const visible = (id) => !overlay.hidden && openId === id;
+  const isOpen = () => currentScreen() === 'chats';
+  const visible = (id) => isOpen() && openId === id;
 
   function save() {
     try {
@@ -44,8 +56,13 @@ export function setupChats({ send, onReport }) {
   }
 
   function push(chat, message) {
-    chat.messages = [...chat.messages, message].slice(-MAX_MESSAGES);
+    chat.messages.push(message);
+    for (const old of chat.messages.splice(0, chat.messages.length - MAX_MESSAGES)) dropClip(chat, old);
     chat.at = message.at;
+  }
+
+  function dropClip(chat, m) {
+    if (m.audio) clips.del(chatClip(chat.id, m.id)).catch(() => {});
   }
 
   // ---------- Anzeige ----------
@@ -53,17 +70,18 @@ export function setupChats({ send, onReport }) {
   function render() {
     const unread = list.reduce((n, c) => n + (c.unread || 0), 0);
     for (const b of $$('[data-chats]')) {
-      b.hidden = !list.length;
       const badge = $('.badge', b);
       badge.hidden = !unread;
       badge.textContent = unread;
     }
-    if (overlay.hidden) return;
     const chat = find(openId);
+    document.body.classList.toggle('chat-open', isOpen() && Boolean(chat));
+    if (!isOpen()) return;
     $('#contacts').hidden = Boolean(chat);
     $('#saved-list').hidden = !chat;
-    $('#saved-form').hidden = !chat || !chat.active || chat.ended;
+    form.hidden = !chat || !chat.active || chat.ended;
     $('#saved-note').hidden = !chat || (chat.active && !chat.ended);
+    $('#btn-chats-back').hidden = !chat;
     $('#btn-chat-report').hidden = !chat;
     deleteBtn.hidden = !chat;
     $('#chats-title').textContent = chat ? chat.name : 'Deine Chats';
@@ -76,7 +94,7 @@ export function setupChats({ send, onReport }) {
       const last = c.messages.at(-1);
       const line = c.ended ? 'Chat beendet'
         : !c.active ? `Wartet darauf, dass ${c.name} den Chat auch behält`
-          : last ? `${last.me ? 'Du: ' : ''}${last.text}` : 'Schreib die erste Nachricht';
+          : last ? `${last.me ? 'Du: ' : ''}${preview(last)}` : 'Schreib die erste Nachricht';
       return `<li><button data-open="${esc(c.id)}">
         <i aria-hidden="true">${esc([...c.name][0])}</i>
         <span><b>${esc(c.name)}, ${esc(c.age)}</b><small>${esc(line)}</small></span>
@@ -87,9 +105,11 @@ export function setupChats({ send, onReport }) {
 
   function renderChat(chat) {
     const ul = $('#saved-list');
-    ul.innerHTML = chat.messages.map((m) => `<li class="${m.me ? 'me' : 'them'}">${esc(m.text)}<small>${timeText(m.at)}${m.me && !m.sent ? ' · noch nicht zugestellt' : ''}</small></li>`).join('')
+    const body = (m) => (m.audio ? voiceHtml(chatClip(chat.id, m.id), m.audio.secs) : m.gif ? gifHtml(m.gif) : esc(m.text));
+    ul.innerHTML = chat.messages.map((m) => `<li class="${m.me ? 'me' : 'them'}${m.gif ? ' has-gif' : ''}">${body(m)}<small>${timeText(m.at)}${m.me && !m.sent ? ' · noch nicht zugestellt' : ''}</small></li>`).join('')
       || '<li class="chat-empty">Hier könnt ihr euch weiter schreiben.</li>';
     ul.scrollTop = ul.scrollHeight;
+    paintVoices();
     $('#saved-note').textContent = chat.ended
       ? `${chat.name} hat den Chat beendet.`
       : `Sobald ${chat.name} den Chat auch behält, könnt ihr euch schreiben.`;
@@ -98,6 +118,10 @@ export function setupChats({ send, onReport }) {
   function show(id) {
     const before = find(openId);
     if (before) before.draft = input.value;
+    if (openId !== id) {
+      cancelRecording();
+      stopVoice();
+    }
     openId = id;
     disarm();
     const chat = find(id);
@@ -105,23 +129,26 @@ export function setupChats({ send, onReport }) {
       chat.unread = 0;
       input.value = chat.draft || '';
     }
-    overlay.hidden = false;
+    showScreen('chats');
     save();
+    updateButtons();
   }
 
+  /** Vor dem Wechsel auf einen anderen Bildschirm: sichert Entwurf und beendet Aufnahmen. */
   function close() {
-    if (overlay.hidden) return;
-    show(null); // sichert den Entwurf
-    overlay.hidden = true;
+    if (isOpen() && openId) show(null);
   }
 
-  const back = () => (openId ? show(null) : close());
+  /** Vom Chat zur Liste. false, wenn schon die Liste zu sehen war. */
+  function back() {
+    if (!openId) return false;
+    show(null);
+    return true;
+  }
 
   // ---------- Bedienung ----------
 
-  for (const b of $$('[data-chats]')) b.addEventListener('click', () => show(null));
   $('#btn-chats-back').addEventListener('click', back);
-  overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
   $('#contacts').addEventListener('click', (e) => {
     const b = e.target.closest('[data-open]');
     if (b) show(b.dataset.open);
@@ -132,13 +159,70 @@ export function setupChats({ send, onReport }) {
     const chat = find(openId);
     const text = input.value.trim();
     if (!chat || !text) return;
-    const message = { id: newId(), me: true, text, at: Date.now(), sent: false };
-    push(chat, message);
     input.value = '';
     chat.draft = '';
+    post(chat, { text });
+    updateButtons();
+  });
+
+  function post(chat, content, id = newId()) {
+    const message = { id, me: true, text: '', ...content, at: Date.now(), sent: false };
+    push(chat, message);
     save();
     transmit(chat, message); // ohne Verbindung geht sie beim nächsten Mal raus
+  }
+
+  const canWrite = (chat) => chat && chat.active && !chat.ended && list.includes(chat);
+
+  // Leeres Feld: Mikrofon. Steht etwas drin: Senden.
+  function updateButtons() {
+    const empty = !input.value.trim();
+    $('#btn-voice').hidden = !empty;
+    $('#btn-saved-send').hidden = empty;
+  }
+  input.addEventListener('input', updateButtons);
+
+  $('#btn-saved-gif').addEventListener('click', async () => {
+    const chat = find(openId);
+    const gif = await pickGif();
+    if (gif && canWrite(chat)) post(chat, { gif });
   });
+
+  function showRecorder(on) {
+    $('#saved-recorder').hidden = !on;
+    $('#saved-compose').hidden = on;
+  }
+
+  $('#btn-voice').addEventListener('click', () => {
+    const chat = find(openId);
+    if (!canWrite(chat) || recording) return;
+    if (chat.messages.filter((m) => m.me && m.audio && !m.sent).length >= MAX_WAITING_AUDIO) {
+      toast(`Warte, bis ${chat.name} deine letzten Sprachnachrichten bekommen hat.`);
+      return;
+    }
+    recording = chat.id;
+    $('#saved-recorder time').textContent = 'Mikrofon startet …';
+    showRecorder(true);
+    startRecording({
+      maxSecs: MAX_AUDIO_SECS,
+      onTick: (s) => { $('#saved-recorder time').textContent = `${secsText(s)} / ${secsText(MAX_AUDIO_SECS)}`; },
+      async onDone(clip) {
+        recording = null;
+        showRecorder(false);
+        if (!clip || !canWrite(chat)) return;
+        const id = newId();
+        try {
+          await clips.put(chatClip(chat.id, id), clip);
+        } catch {
+          toast('Die Aufnahme ließ sich nicht speichern. Ist der Speicher voll?');
+          return;
+        }
+        post(chat, { audio: { secs: clip.secs } }, id);
+      },
+    });
+  });
+  $('#btn-voice-cancel').addEventListener('click', cancelRecording);
+  $('#btn-voice-send').addEventListener('click', stopRecording);
 
   $('#btn-chat-report').addEventListener('click', () => {
     const chat = find(openId);
@@ -161,7 +245,15 @@ export function setupChats({ send, onReport }) {
 
   // ---------- Server ----------
 
-  const transmit = (chat, m) => send({ type: 'chat:send', chat: chat.id, id: m.id, text: m.text });
+  async function transmit(chat, m) {
+    const msg = { type: 'chat:send', chat: chat.id, id: m.id, text: m.text };
+    if (m.gif) msg.gif = m.gif;
+    if (m.audio) {
+      msg.audio = await clips.get(chatClip(chat.id, m.id)).catch(() => null);
+      if (!msg.audio) return;
+    }
+    send(msg);
+  }
 
   /** Entfernt den Chat hier und meldet ihn beim Server ab. */
   function remove(id) {
@@ -169,14 +261,19 @@ export function setupChats({ send, onReport }) {
     if (!chat) return true;
     if (!chat.ended && !send({ type: 'chat:leave', chat: id })) return false;
     list = list.filter((c) => c !== chat);
-    if (openId === id) openId = null;
+    for (const m of chat.messages) dropClip(chat, m);
+    if (openId === id) {
+      cancelRecording();
+      stopVoice();
+      openId = null;
+    }
     disarm();
     save();
     return true;
   }
 
-  function handle(msg) {
-    const chat = find(msg.chat);
+  async function handle(msg) {
+    let chat = find(msg.chat);
     if (!chat) return;
     switch (msg.type) {
       case 'chat:active':
@@ -185,13 +282,25 @@ export function setupChats({ send, onReport }) {
         toast(`${chat.name} hat euren Chat auch behalten. Schreibt euch!`);
         break;
       case 'chat:msg':
+        if (msg.audio && !chat.messages.some((m) => m.id === msg.id)) {
+          // Erst sichern, dann quittieren: Danach hat der Server sie nicht mehr.
+          try {
+            await clips.put(chatClip(chat.id, msg.id), msg.audio);
+          } catch {
+            toast('Eine Sprachnachricht passt nicht mehr in den Speicher. Lösche alte Chats.');
+            return;
+          }
+          chat = find(msg.chat); // inzwischen gelöscht?
+          if (!chat) return void clips.del(chatClip(msg.chat, msg.id)).catch(() => {});
+        }
         send({ type: 'chat:got', chat: chat.id, id: msg.id });
         if (chat.messages.some((m) => m.id === msg.id)) return; // schon da, nur die Quittung ging verloren
         chat.active = true;
-        push(chat, { id: msg.id, me: false, text: msg.text, at: msg.at });
+        push(chat, { id: msg.id, me: false, text: msg.text, ...(msg.gif && { gif: msg.gif }), ...(msg.audio && { audio: { secs: msg.audio.secs } }), at: msg.at });
         if (!visible(chat.id)) {
           chat.unread = (chat.unread || 0) + 1;
-          toast(`${chat.name}: ${msg.text.length > 80 ? `${msg.text.slice(0, 80)} …` : msg.text}`);
+          const text = preview(msg);
+          toast(`${chat.name}: ${text.length > 80 ? `${text.slice(0, 80)} …` : text}`);
         }
         break;
       case 'chat:delivered': {
@@ -201,6 +310,7 @@ export function setupChats({ send, onReport }) {
         break;
       }
       case 'chat:gone':
+        if (openId === chat.id) cancelRecording();
         if (chat.active) chat.ended = true; // der Verlauf bleibt lesbar
         else {
           list = list.filter((c) => c !== chat);
@@ -215,18 +325,21 @@ export function setupChats({ send, onReport }) {
   }
 
   render();
+  updateButtons();
 
   return {
     handle,
+    open: () => show(null),
+    clipKeys: () => list.flatMap((c) => c.messages.filter((m) => m.audio).map((m) => chatClip(c.id, m.id))),
     back,
     close,
     remove,
     ids: () => list.filter((c) => !c.ended).map((c) => c.id),
     /** Nach dem Verbinden: alles, was noch nicht angekommen ist. */
-    resend() {
+    async resend() {
       for (const c of list) {
         if (c.ended) continue;
-        for (const m of c.messages) if (m.me && !m.sent) transmit(c, m);
+        for (const m of c.messages) if (m.me && !m.sent) await transmit(c, m);
       }
     },
     /** person: { call, name, age, ref }, log: Chat aus dem Gespräch */

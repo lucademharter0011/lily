@@ -10,6 +10,7 @@ const ID = /^[\w-]{8,64}$/;
 const MAX_CHATS_PER_CLIENT = 200;
 const MAX_CONTACTS = 5000;
 const MAX_QUEUE = 200; // unzugestellte Nachrichten je Chat
+const MAX_AUDIO_QUEUE = 20; // davon Sprachnachrichten je Person, wie in public/js/chats.js
 const KEEP_MS = 30 * 24 * 60 * 60 * 1000; // steht auch im Datenschutz
 
 class Contacts {
@@ -48,18 +49,19 @@ class Contacts {
     for (const m of contact.queue) if (m.from !== client.device) this.deliver(client, id, m);
   }
 
-  deliver(client, chat, { id, text, at }) {
-    client.send({ type: 'chat:msg', chat, id, text, at });
+  deliver(client, chat, { id, content, at }) {
+    client.send({ type: 'chat:msg', chat, id, ...content, at });
   }
 
-  /** text ist schon gesäubert. */
-  message(client, chat, id, text) {
+  /** content: { text, gif?, audio? }, schon gesäubert. */
+  message(client, chat, id, content) {
     const contact = this.contacts.get(chat);
-    if (!contact || !contact.live.has(client) || !text || typeof id !== 'string' || !ID.test(id)) return;
+    if (!contact || !contact.live.has(client) || !content || typeof id !== 'string' || !ID.test(id)) return;
     let m = contact.queue.find((q) => q.id === id && q.from === client.device);
     if (!m) {
       if (contact.queue.length >= MAX_QUEUE) return; // das Gerät schickt sie später noch einmal
-      m = { id, text, at: this.now(), from: client.device };
+      if (content.audio && contact.queue.filter((q) => q.content.audio && q.from === client.device).length >= MAX_AUDIO_QUEUE) return;
+      m = { id, content, at: this.now(), from: client.device };
       contact.queue.push(m);
       contact.at = m.at;
     }
@@ -105,6 +107,13 @@ class Contacts {
     if (!contact || !contact.members.has(client.device)) return null;
     const entry = [...contact.members].find(([device]) => device !== client.device);
     return entry ? { device: entry[0], ...entry[1] } : null;
+  }
+
+  /** So viel Platz brauchen die wartenden Sprachnachrichten. */
+  audioSize() {
+    let sum = 0;
+    for (const c of this.contacts.values()) for (const m of c.queue) if (m.content.audio) sum += m.content.audio.data.length;
+    return sum;
   }
 
   prune() {

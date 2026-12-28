@@ -4,6 +4,8 @@ const crypto = require('crypto');
 const { createGame, GAME_NAMES } = require('./games');
 const { Moderation, deviceKey, hash } = require('./moderation');
 const { Contacts } = require('./contacts');
+const { cleanAudio, cleanGif } = require('./media');
+const { Gifs } = require('./gifs');
 
 const GENDERS = ['w', 'm', 'd'];
 const SEEKING = ['w', 'm', 'all'];
@@ -16,6 +18,12 @@ const REASONS = ['Beleidigend', 'Unangemessen', 'Minderjährig', 'Fake/Spam', 'S
 const MAX_PROMPTS = 6;
 const MAX_PROMPT_TITLE = 40;
 const MAX_PROMPT_TEXT = 300;
+const MAX_CLIPS = MAX_PROMPTS * 2; // alte und neue Aufnahmen, bis das neue Profil da ist
+const MAX_CLIP_REQUESTS = 40; // je Gespräch
+const MAX_AUDIO_TOTAL = 150_000_000; // für alle zusammen, der Server hat nur 512 MB
+const GIF_SEARCHES = 40; // je Verbindung in fünf Minuten
+const GIF_WINDOW_MS = 5 * 60 * 1000;
+const CLIP_ID = /^[\w-]{8,64}$/;
 
 function cleanText(value, max) {
   if (typeof value !== 'string') return '';
@@ -30,31 +38,43 @@ function cleanLines(value, max) {
   return lines.join('\n').slice(0, max).trim();
 }
 
-// Prompts sind freiwillig: Unvollständige fallen einfach weg.
-function cleanPrompts(list) {
+// Prompts sind freiwillig: Unvollständige fallen einfach weg. Eine Antwort ist Text,
+// eine Aufnahme (clips: ID -> Aufnahme) oder beides.
+function cleanPrompts(list, clips) {
   if (!Array.isArray(list)) return [];
   return list
     .slice(0, MAX_PROMPTS)
-    .map((p) => ({ title: cleanText(p && p.title, MAX_PROMPT_TITLE), text: cleanLines(p && p.text, MAX_PROMPT_TEXT) }))
-    .filter((p) => p.title && p.text);
+    .map((p) => {
+      const prompt = { title: cleanText(p && p.title, MAX_PROMPT_TITLE), text: cleanLines(p && p.text, MAX_PROMPT_TEXT) };
+      const id = p && p.audio && p.audio.id;
+      const clip = clips && clips.get(id);
+      return clip ? { ...prompt, audio: { id, secs: clip.secs } } : prompt;
+    })
+    .filter((p) => p.title && (p.text || p.audio));
 }
 
-function validateProfile(p) {
+function validateProfile(p, clips) {
   if (!p || typeof p !== 'object') return null;
   const name = cleanText(p.name, 20);
   const age = Number(p.age);
   if (!name) return null;
   if (!Number.isInteger(age) || age < 18 || age > 99) return null;
   if (!GENDERS.includes(p.gender) || !SEEKING.includes(p.seeking)) return null;
-  return { name, age, gender: p.gender, seeking: p.seeking, prompts: cleanPrompts(p.prompts) };
+  return { name, age, gender: p.gender, seeking: p.seeking, prompts: cleanPrompts(p.prompts, clips) };
 }
+
+// Meldungen landen auch im Log, deshalb steht dort nur, dass es eine Aufnahme gibt.
+const promptForReport = ({ title, text, audio }) => ({
+  title,
+  text: audio ? [text, `[Aufnahme, ${audio.secs} s]`].filter(Boolean).join('\n') : text,
+});
 
 function wants(seeking, gender) {
   return seeking === 'all' || seeking === gender;
 }
 
 class Lobby {
-  constructor({ skipCooldownMs = DEFAULT_SKIP_COOLDOWN_MS, iceConfig = () => ({}), moderation = new Moderation() } = {}) {
+  constructor({ skipCooldownMs = DEFAULT_SKIP_COOLDOWN_MS, iceConfig = () => ({}), moderation = new Moderation(), gifs = new Gifs({ key: '' }) } = {}) {
     this.skipCooldownMs = skipCooldownMs;
     this.iceConfig = iceConfig; // STUN/TURN-Server für das nächste Gespräch
     this.clients = new Map();
@@ -62,6 +82,7 @@ class Lobby {
     this.rooms = new Map();
     this.contacts = new Contacts(); // gespeicherte Chats nach einem Match
     this.moderation = moderation;
+    this.gifs = gifs;
     moderation.onBan = (device) => this.kick(device);
   }
 
@@ -81,6 +102,8 @@ class Lobby {
       recent: [], // letzte Gespräche, damit man auch nach dem Auflegen melden kann
       reported: new Set(), // je Gespräch zählt nur eine Meldung
       feedbacks: 0,
+      clips: new Map(), // Aufnahmen im Profil: ID -> { mime, secs, data }
+      gifSearches: [], // Zeitpunkte
       chats: new Set(), // IDs der gespeicherten Chats
       send(obj) {
         if (ws.readyState === 1) ws.send(JSON.stringify(obj));
@@ -116,10 +139,13 @@ class Lobby {
       case 'keep': return this.keep(client, msg.call);
       case 'leave': return this.leave(client);
       case 'chat:join': return this.openChats(client, [msg.chat]);
-      case 'chat:send': return this.contacts.message(client, msg.chat, msg.id, cleanText(msg.text, MAX_CHAT));
+      case 'chat:send': return this.contacts.message(client, msg.chat, msg.id, this.content(msg));
       case 'chat:got': return this.contacts.received(client, msg.chat, msg.id);
       case 'chat:leave': return this.contacts.leave(client, msg.chat);
-      case 'chat': return this.chat(client, msg.text);
+      case 'chat': return this.chat(client, msg);
+      case 'clip:put': return this.putClip(client, msg);
+      case 'clip:get': return this.getClip(client, msg.id);
+      case 'gif:search': return this.searchGifs(client, msg.q);
       case 'game:start': return this.startGame(client, msg.game);
       case 'game:action': return this.gameAction(client, msg.action);
       case 'game:quit': return this.quitGame(client);
@@ -142,12 +168,14 @@ class Lobby {
   join(client, rawProfile) {
     if (client.room) return;
     if (this.refuseBanned(client)) return;
-    const profile = rawProfile ? validateProfile(rawProfile) : client.profile;
+    const profile = rawProfile ? validateProfile(rawProfile, client.clips) : client.profile;
     if (!profile) {
       client.send({ type: 'error', message: 'Bitte gib einen Namen, dein Alter (18+) und deine Vorlieben an.' });
       return;
     }
     client.profile = profile;
+    const used = new Set(profile.prompts.map((p) => p.audio && p.audio.id));
+    for (const id of client.clips.keys()) if (!used.has(id)) client.clips.delete(id);
     this.enqueue(client);
   }
 
@@ -306,11 +334,69 @@ class Lobby {
     partner.send({ type: 'signal', data });
   }
 
-  chat(client, text) {
+  chat(client, { text, gif }) {
     const partner = this.partnerOf(client);
+    const content = this.content({ text, gif });
+    if (!partner || !content) return;
+    partner.send({ type: 'chat', ...content });
+  }
+
+  // Text, GIF oder Sprachnachricht. Ältere Apps zeigen bei den letzten beiden nur den Text.
+  content({ text, gif, audio }) {
+    if (audio) {
+      const clip = cleanAudio(audio);
+      return clip && this.hasRoomFor(clip) ? { text: '🎤 Sprachnachricht', audio: clip } : null;
+    }
+    if (gif) {
+      const clean = cleanGif(gif);
+      return clean && { text: 'GIF', gif: clean };
+    }
     const clean = cleanText(text, MAX_CHAT);
-    if (!partner || !clean) return;
-    partner.send({ type: 'chat', text: clean });
+    return clean ? { text: clean } : null;
+  }
+
+  // ---------- Aufnahmen im Profil ----------
+
+  hasRoomFor(clip) {
+    let sum = clip.data.length + this.contacts.audioSize();
+    for (const c of this.clients.values()) for (const { data } of c.clips.values()) sum += data.length;
+    return sum <= MAX_AUDIO_TOTAL;
+  }
+
+  // Kommt vor dem Profil an, das die Aufnahme über ihre ID nennt.
+  putClip(client, msg) {
+    const clip = cleanAudio(msg);
+    if (!clip || typeof msg.id !== 'string' || !CLIP_ID.test(msg.id)) return;
+    if (client.clips.size >= MAX_CLIPS || !this.hasRoomFor(clip)) return;
+    client.clips.set(msg.id, clip);
+  }
+
+  // Erst beim Antippen laden, sonst würde jedes Gespräch langsamer beginnen.
+  getClip(client, id) {
+    const partner = this.partnerOf(client);
+    const room = client.room;
+    if (!partner || typeof id !== 'string') return;
+    room.clipRequests = (room.clipRequests || 0) + 1;
+    const known = room.clipRequests <= MAX_CLIP_REQUESTS && partner.profile.prompts.some((p) => p.audio && p.audio.id === id);
+    client.send({ type: 'clip', id, clip: (known && partner.clips.get(id)) || null });
+  }
+
+  // ---------- GIFs ----------
+
+  async searchGifs(client, raw) {
+    const q = cleanText(raw, 50);
+    const reply = (more) => client.send({ type: 'gif:results', q, ...more });
+    if (!this.gifs.enabled) return reply({ enabled: false, items: [] });
+    const now = Date.now();
+    client.gifSearches = client.gifSearches.filter((at) => now - at < GIF_WINDOW_MS);
+    if (client.gifSearches.length >= GIF_SEARCHES) return reply({ enabled: true, items: null });
+    client.gifSearches.push(now);
+    try {
+      return reply({ enabled: true, items: await this.gifs.search(q) });
+    } catch (err) {
+      console.error('[GIFs]', err.name === 'TimeoutError' ? 'KLIPY antwortet nicht' : err.message);
+      return reply({ enabled: true, items: null });
+    }
   }
 
   // ---------- Melden, Blockieren, Sperren ----------
@@ -350,7 +436,7 @@ class Lobby {
     this.moderation.report({
       from: client.device,
       fromName: client.profile ? client.profile.name : '',
-      against: { device: person.device, name: person.name || cleanText(name, 20), age: person.age, prompts: person.prompts }, // Texte im Profil bleiben prüfbar
+      against: { device: person.device, name: person.name || cleanText(name, 20), age: person.age, prompts: person.prompts.map(promptForReport) }, // Texte im Profil bleiben prüfbar
       reason: REASONS.includes(reason) ? reason : 'Sonstiges',
       note: cleanLines(note, 500),
     });

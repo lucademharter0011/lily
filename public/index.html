@@ -24,47 +24,17 @@
         </ol>
       </div>
 
-      <form class="profile-form" id="profile-form" autocomplete="off">
-        <button type="button" class="btn block chats-open" data-chats hidden>Deine Chats <span class="badge" hidden></span></button>
-        <div class="row">
-          <label class="field grow">
-            <span>Vorname</span>
-            <input name="name" maxlength="20" required placeholder="z. B. Mira">
-          </label>
-          <label class="field age">
-            <span>Alter</span>
-            <input name="age" type="number" inputmode="numeric" min="18" max="99" required placeholder="18+">
-          </label>
-        </div>
+      <div class="profile-form start-box">
+        <button type="button" class="me-card" id="me-card" hidden>
+          <i aria-hidden="true"></i>
+          <span><b></b><small></small></span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+        </button>
+        <p class="hint" id="new-hint">Leg zuerst kurz dein Profil an. Das dauert keine Minute.</p>
 
-        <fieldset class="field">
-          <legend>Ich bin</legend>
-          <div class="segmented">
-            <label><input type="radio" name="gender" value="w" required><span>Frau</span></label>
-            <label><input type="radio" name="gender" value="m"><span>Mann</span></label>
-            <label><input type="radio" name="gender" value="d"><span>Divers</span></label>
-          </div>
-        </fieldset>
-
-        <fieldset class="field">
-          <legend>Ich möchte kennenlernen</legend>
-          <div class="segmented">
-            <label><input type="radio" name="seeking" value="w" required><span>Frauen</span></label>
-            <label><input type="radio" name="seeking" value="m"><span>Männer</span></label>
-            <label><input type="radio" name="seeking" value="all"><span>Alle</span></label>
-          </div>
-        </fieldset>
-
-        <section class="prompts" aria-labelledby="prompts-title">
-          <div class="prompts-head"><h2 id="prompts-title">Dein Profil</h2><span>freiwillig</span></div>
-          <p class="prompts-hint">Das liest die andere Person, während ihr redet. Schreib keine Telefonnummer oder Adresse hinein.</p>
-          <div class="prompt-list" id="prompt-list"></div>
-          <button type="button" class="btn ghost small block" id="btn-add-prompt">+ Prompt hinzufügen</button>
-        </section>
-
-        <button type="submit" class="btn primary block" id="btn-start">
+        <button type="button" class="btn primary block" id="btn-start">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-          Mikrofon an &amp; loslegen
+          <span>Mikrofon an &amp; loslegen</span>
         </button>
         <p class="hint" id="start-hint">Deine Kamera bleibt aus, bis ihr beide nach rechts swipt.</p>
 
@@ -87,13 +57,8 @@
             <a data-page="kinderschutz" target="_blank" rel="noopener">Kinderschutz</a>
             <a data-page="impressum" target="_blank" rel="noopener">Impressum</a>
           </nav>
-          <div>
-            <button type="button" id="btn-feedback">Problem melden</button>
-            <button type="button" id="btn-unblock" hidden></button>
-            <button type="button" id="btn-delete">Meine Daten löschen</button>
-          </div>
         </div>
-      </form>
+      </div>
     </div>
   </section>
 
@@ -105,7 +70,6 @@
       <p class="search-sub"><span id="online-count">–</span> online</p>
       <p class="search-note" id="search-note" role="status" hidden>Der Server ist gerade nicht erreichbar. Wir versuchen es weiter – nach einer Pause braucht er manchmal eine Minute.</p>
       <button class="btn ghost" id="btn-cancel">Abbrechen</button>
-      <button class="btn chats-open" data-chats hidden>Deine Chats <span class="badge" hidden></span></button>
       <button class="link-btn" id="btn-report-last" hidden></button>
     </div>
   </section>
@@ -176,6 +140,7 @@
             <li class="chat-empty">Kein Mikro zur Hand? Hier könnt ihr auch schreiben.</li>
           </ul>
           <form class="chat-form" id="chat-form">
+            <button type="button" class="gif-btn" id="btn-call-gif" title="GIF senden" aria-label="GIF senden">GIF</button>
             <input id="chat-input" maxlength="500" placeholder="Nachricht schreiben …" autocomplete="off">
             <button class="btn primary small">Senden</button>
           </form>
@@ -183,6 +148,104 @@
       </aside>
     </div>
   </section>
+
+  <!-- ============ Chats ============ -->
+  <section class="screen" id="screen-chats">
+    <div class="chats">
+      <header class="chats-head">
+        <button class="icon-btn" id="btn-chats-back" aria-label="Zurück zu allen Chats" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <h1 id="chats-title">Deine Chats</h1>
+        <button class="icon-btn" id="btn-chat-report" title="Melden oder blockieren" aria-label="Person melden oder blockieren" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h12l-2.5 4L17 12H5"/></svg></button>
+        <button class="icon-btn" id="btn-chat-delete" title="Chat löschen" aria-label="Chat löschen" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+      </header>
+      <ul class="contacts" id="contacts"></ul>
+      <ul class="chat-list" id="saved-list" hidden></ul>
+      <p class="chat-note" id="saved-note" hidden></p>
+      <form class="chat-form" id="saved-form" hidden>
+        <div class="compose" id="saved-compose">
+          <button type="button" class="gif-btn" id="btn-saved-gif" title="GIF senden" aria-label="GIF senden">GIF</button>
+          <input id="saved-input" maxlength="500" placeholder="Nachricht schreiben …" aria-label="Nachricht" autocomplete="off">
+          <button type="button" class="round-btn" id="btn-voice" title="Sprachnachricht aufnehmen" aria-label="Sprachnachricht aufnehmen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+          <button class="round-btn primary" id="btn-saved-send" title="Senden" aria-label="Senden" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        </div>
+        <div class="compose rec" id="saved-recorder" hidden>
+          <button type="button" class="round-btn" id="btn-voice-cancel" title="Verwerfen" aria-label="Aufnahme verwerfen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+          <i aria-hidden="true"></i><time></time>
+          <button type="button" class="round-btn primary" id="btn-voice-send" title="Senden" aria-label="Sprachnachricht senden"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- ============ Eigenes Profil ============ -->
+  <section class="screen" id="screen-profile">
+    <div class="page">
+      <h1 class="page-title">Dein Profil</h1>
+      <p class="page-sub">Änderungen werden sofort auf diesem Gerät gespeichert.</p>
+      <form class="profile-form" id="profile-form" autocomplete="off">
+        <div class="row">
+          <label class="field grow">
+            <span>Vorname</span>
+            <input name="name" maxlength="20" required placeholder="z. B. Mira">
+          </label>
+          <label class="field age">
+            <span>Alter</span>
+            <input name="age" type="number" inputmode="numeric" min="18" max="99" required placeholder="18+">
+          </label>
+        </div>
+
+        <fieldset class="field">
+          <legend>Ich bin</legend>
+          <div class="segmented">
+            <label><input type="radio" name="gender" value="w" required><span>Frau</span></label>
+            <label><input type="radio" name="gender" value="m"><span>Mann</span></label>
+            <label><input type="radio" name="gender" value="d"><span>Divers</span></label>
+          </div>
+        </fieldset>
+
+        <fieldset class="field">
+          <legend>Ich möchte kennenlernen</legend>
+          <div class="segmented">
+            <label><input type="radio" name="seeking" value="w" required><span>Frauen</span></label>
+            <label><input type="radio" name="seeking" value="m"><span>Männer</span></label>
+            <label><input type="radio" name="seeking" value="all"><span>Alle</span></label>
+          </div>
+        </fieldset>
+
+        <section class="prompts" aria-labelledby="prompts-title">
+          <div class="prompts-head"><h2 id="prompts-title">Deine Prompts</h2><span>freiwillig</span></div>
+          <p class="prompts-hint">Das sieht und hört die andere Person, während ihr redet. Antworte mit Text, mit deiner Stimme oder mit beidem. Nenn keine Telefonnummer oder Adresse.</p>
+          <div class="prompt-list" id="prompt-list"></div>
+          <button type="button" class="btn ghost small block" id="btn-add-prompt">+ Prompt hinzufügen</button>
+        </section>
+
+        <button type="submit" class="btn primary block">Fertig</button>
+      </form>
+
+      <div class="start-foot">
+        <div>
+          <button type="button" id="btn-feedback">Problem melden</button>
+          <button type="button" id="btn-unblock" hidden></button>
+          <button type="button" id="btn-delete">Meine Daten löschen</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <nav class="navbar" id="navbar" aria-label="Hauptmenü">
+    <button type="button" data-nav="search" aria-current="page">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+      <span>Suche</span>
+    </button>
+    <button type="button" data-nav="chats" data-chats>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg>
+      <span>Chats</span><em class="badge" hidden></em>
+    </button>
+    <button type="button" data-nav="profile">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1-4 4-6 7.5-6s6.5 2 7.5 6"/></svg>
+      <span>Profil</span>
+    </button>
+  </nav>
 
   <!-- ============ Overlays ============ -->
   <div class="overlay match" id="match-overlay" hidden>
@@ -222,21 +285,14 @@
     </div>
   </div>
 
-  <div class="overlay" id="chats-overlay" hidden>
-    <div class="dialog chats">
-      <header class="chats-head">
-        <button class="icon-btn" id="btn-chats-back" aria-label="Zurück"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <h3 id="chats-title">Deine Chats</h3>
-        <button class="icon-btn" id="btn-chat-report" title="Melden oder blockieren" aria-label="Person melden oder blockieren" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h12l-2.5 4L17 12H5"/></svg></button>
-        <button class="icon-btn" id="btn-chat-delete" title="Chat löschen" aria-label="Chat löschen" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
-      </header>
-      <ul class="contacts" id="contacts"></ul>
-      <ul class="chat-list" id="saved-list" hidden></ul>
-      <p class="chat-note" id="saved-note" hidden></p>
-      <form class="chat-form" id="saved-form" hidden>
-        <input id="saved-input" maxlength="500" placeholder="Nachricht schreiben …" aria-label="Nachricht" autocomplete="off">
-        <button class="btn primary small">Senden</button>
+  <div class="overlay" id="gif-overlay" hidden>
+    <div class="dialog gifs">
+      <form id="gif-form" class="q-custom">
+        <input id="gif-search" type="search" maxlength="50" aria-label="GIF suchen" autocomplete="off">
+        <button type="button" class="btn ghost small" id="btn-gif-cancel">Schließen</button>
       </form>
+      <p id="gif-note" role="status" hidden></p>
+      <div class="gif-grid" id="gif-grid"></div>
     </div>
   </div>
 
@@ -255,7 +311,7 @@
 
   <div class="overlay" id="prompt-overlay" hidden>
     <div class="dialog">
-      <h3>Worüber möchtest du schreiben?</h3>
+      <h3 id="prompt-picker-title"></h3>
       <div class="prompt-picks" id="prompt-picks"></div>
       <form class="q-custom" id="prompt-custom">
         <input name="title" maxlength="40" placeholder="… oder eigene Überschrift" aria-label="Eigene Überschrift" autocomplete="off">
@@ -296,7 +352,7 @@
   <div class="overlay" id="delete-overlay" hidden>
     <div class="dialog">
       <h3>Meine Daten löschen?</h3>
-      <p>Dein Profil, deine Texte, deine gespeicherten Chats, deine Zustimmung und die Liste blockierter Personen werden auf diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.</p>
+      <p>Dein Profil, deine Texte und Aufnahmen, deine gespeicherten Chats, deine Zustimmung und die Liste blockierter Personen werden auf diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.</p>
       <button class="btn danger block" type="button" id="btn-delete-ok">Löschen</button>
       <button class="btn ghost block" type="button" id="btn-delete-cancel">Abbrechen</button>
     </div>
