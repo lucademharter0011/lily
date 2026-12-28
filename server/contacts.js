@@ -10,8 +10,11 @@ const ID = /^[\w-]{8,64}$/;
 const MAX_CHATS_PER_CLIENT = 200;
 const MAX_CONTACTS = 5000;
 const MAX_QUEUE = 200; // unzugestellte Nachrichten je Chat
-const MAX_AUDIO_QUEUE = 20; // davon Sprachnachrichten je Person, wie in public/js/chats.js
+const MAX_BIG_QUEUE = 20; // davon Sprachnachrichten und eigene Sticker je Person, wie in public/js/chats.js
 const KEEP_MS = 30 * 24 * 60 * 60 * 1000; // steht auch im Datenschutz
+
+// Was viel Platz braucht
+const big = (content) => content.audio || content.image;
 
 class Contacts {
   constructor({ now = Date.now } = {}) {
@@ -53,14 +56,14 @@ class Contacts {
     client.send({ type: 'chat:msg', chat, id, ...content, at });
   }
 
-  /** content: { text, gif?, audio? }, schon gesäubert. */
+  /** content: { text, gif?, audio?, image? }, schon gesäubert. */
   message(client, chat, id, content) {
     const contact = this.contacts.get(chat);
     if (!contact || !contact.live.has(client) || !content || typeof id !== 'string' || !ID.test(id)) return;
     let m = contact.queue.find((q) => q.id === id && q.from === client.device);
     if (!m) {
       if (contact.queue.length >= MAX_QUEUE) return; // das Gerät schickt sie später noch einmal
-      if (content.audio && contact.queue.filter((q) => q.content.audio && q.from === client.device).length >= MAX_AUDIO_QUEUE) return;
+      if (big(content) && contact.queue.filter((q) => big(q.content) && q.from === client.device).length >= MAX_BIG_QUEUE) return;
       m = { id, content, at: this.now(), from: client.device };
       contact.queue.push(m);
       contact.at = m.at;
@@ -109,10 +112,10 @@ class Contacts {
     return entry ? { device: entry[0], ...entry[1] } : null;
   }
 
-  /** So viel Platz brauchen die wartenden Sprachnachrichten. */
-  audioSize() {
+  /** So viel Platz brauchen die wartenden Aufnahmen und Bilder. */
+  bigSize() {
     let sum = 0;
-    for (const c of this.contacts.values()) for (const m of c.queue) if (m.content.audio) sum += m.content.audio.data.length;
+    for (const c of this.contacts.values()) for (const m of c.queue) sum += big(m.content)?.data.length || 0;
     return sum;
   }
 

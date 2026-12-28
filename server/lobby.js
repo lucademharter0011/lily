@@ -4,8 +4,7 @@ const crypto = require('crypto');
 const { createGame, GAME_NAMES } = require('./games');
 const { Moderation, deviceKey, hash } = require('./moderation');
 const { Contacts } = require('./contacts');
-const { cleanAudio, cleanGif, REACTIONS } = require('./media');
-const { Gifs } = require('./gifs');
+const { cleanAudio, cleanImage, cleanGif, REACTIONS } = require('./media');
 
 const GENDERS = ['w', 'm', 'd'];
 const SEEKING = ['w', 'm', 'all'];
@@ -21,8 +20,6 @@ const MAX_PROMPT_TEXT = 300;
 const MAX_CLIPS = MAX_PROMPTS * 2; // alte und neue Aufnahmen, bis das neue Profil da ist
 const MAX_CLIP_REQUESTS = 40; // je Gespräch
 const MAX_AUDIO_TOTAL = 150_000_000; // für alle zusammen, der Server hat nur 512 MB
-const GIF_SEARCHES = 40; // je Verbindung in fünf Minuten
-const GIF_WINDOW_MS = 5 * 60 * 1000;
 const CLIP_ID = /^[\w-]{8,64}$/;
 
 function cleanText(value, max) {
@@ -74,7 +71,7 @@ function wants(seeking, gender) {
 }
 
 class Lobby {
-  constructor({ skipCooldownMs = DEFAULT_SKIP_COOLDOWN_MS, iceConfig = () => ({}), moderation = new Moderation(), gifs = new Gifs({ key: '' }) } = {}) {
+  constructor({ skipCooldownMs = DEFAULT_SKIP_COOLDOWN_MS, iceConfig = () => ({}), moderation = new Moderation(), giphyKey = '' } = {}) {
     this.skipCooldownMs = skipCooldownMs;
     this.iceConfig = iceConfig; // STUN/TURN-Server für das nächste Gespräch
     this.clients = new Map();
@@ -82,7 +79,7 @@ class Lobby {
     this.rooms = new Map();
     this.contacts = new Contacts(); // gespeicherte Chats nach einem Match
     this.moderation = moderation;
-    this.gifs = gifs;
+    this.giphyKey = giphyKey; // GIPHY verlangt, dass die Geräte selbst dort suchen
     moderation.onBan = (device) => this.kick(device);
   }
 
@@ -103,14 +100,13 @@ class Lobby {
       reported: new Set(), // je Gespräch zählt nur eine Meldung
       feedbacks: 0,
       clips: new Map(), // Aufnahmen im Profil: ID -> { mime, secs, data }
-      gifSearches: [], // Zeitpunkte
       chats: new Set(), // IDs der gespeicherten Chats
       send(obj) {
         if (ws.readyState === 1) ws.send(JSON.stringify(obj));
       },
     };
     this.clients.set(client.id, client);
-    client.send({ type: 'hello', online: this.onlineCount() });
+    client.send({ type: 'hello', online: this.onlineCount(), ...(this.giphyKey && { giphy: this.giphyKey }) });
     return client;
   }
 
@@ -145,7 +141,6 @@ class Lobby {
       case 'chat': return this.chat(client, msg);
       case 'clip:put': return this.putClip(client, msg);
       case 'clip:get': return this.getClip(client, msg.id);
-      case 'gif:search': return this.searchGifs(client, msg.q, msg.kind);
       case 'react': return this.react(client, msg.e);
       case 'game:start': return this.startGame(client, msg.game);
       case 'game:action': return this.gameAction(client, msg.action);
@@ -342,16 +337,17 @@ class Lobby {
   }
 
   // Mit der ID passen Reaktionen auch dann zur Nachricht, wenn der Chat später gespeichert wird.
-  chat(client, { text, gif, id }) {
+  chat(client, { text, gif, image, id }) {
     const partner = this.partnerOf(client);
-    const content = this.content({ text, gif });
+    if (image && !client.room?.matched) return; // vor dem Match soll niemand Bilder zeigen
+    const content = this.content({ text, gif, image });
     if (!partner || !content) return;
     partner.send({ type: 'chat', ...content, ...(typeof id === 'string' && CLIP_ID.test(id) && { id }) });
   }
 
-  // Text, GIF, Sticker, Sprachnachricht oder Reaktion auf eine Nachricht. Ältere Apps zeigen
+  // Text, GIF, Sticker, eigenes Bild, Sprachnachricht oder Reaktion auf eine Nachricht. Ältere Apps zeigen
   // davon nur den Text.
-  content({ text, gif, audio, react }) {
+  content({ text, gif, audio, image, react }) {
     if (react) {
       const { to, e } = react;
       if (typeof to !== 'string' || !CLIP_ID.test(to) || !(e === '' || REACTIONS.includes(e))) return null;
@@ -360,6 +356,10 @@ class Lobby {
     if (audio) {
       const clip = cleanAudio(audio);
       return clip && this.hasRoomFor(clip) ? { text: '🎤 Sprachnachricht', audio: clip } : null;
+    }
+    if (image) {
+      const clean = cleanImage(image);
+      return clean && this.hasRoomFor(clean) ? { text: 'Sticker', image: clean } : null;
     }
     if (gif) {
       const clean = cleanGif(gif);
@@ -372,7 +372,7 @@ class Lobby {
   // ---------- Aufnahmen im Profil ----------
 
   hasRoomFor(clip) {
-    let sum = clip.data.length + this.contacts.audioSize();
+    let sum = clip.data.length + this.contacts.bigSize();
     for (const c of this.clients.values()) for (const { data } of c.clips.values()) sum += data.length;
     return sum <= MAX_AUDIO_TOTAL;
   }
@@ -393,25 +393,6 @@ class Lobby {
     room.clipRequests = (room.clipRequests || 0) + 1;
     const known = room.clipRequests <= MAX_CLIP_REQUESTS && partner.profile.prompts.some((p) => p.audio && p.audio.id === id);
     client.send({ type: 'clip', id, clip: (known && partner.clips.get(id)) || null });
-  }
-
-  // ---------- GIFs ----------
-
-  async searchGifs(client, raw, rawKind) {
-    const kind = rawKind === 'stickers' ? 'stickers' : 'gifs';
-    const q = cleanText(raw, 50);
-    const reply = (more) => client.send({ type: 'gif:results', kind, q, ...more });
-    if (!this.gifs.enabled) return reply({ enabled: false, items: [] });
-    const now = Date.now();
-    client.gifSearches = client.gifSearches.filter((at) => now - at < GIF_WINDOW_MS);
-    if (client.gifSearches.length >= GIF_SEARCHES) return reply({ enabled: true, items: null });
-    client.gifSearches.push(now);
-    try {
-      return reply({ enabled: true, items: await this.gifs.search(q, kind) });
-    } catch (err) {
-      console.error('[GIFs]', err.name === 'TimeoutError' ? 'KLIPY antwortet nicht' : err.message);
-      return reply({ enabled: true, items: null });
-    }
   }
 
   // ---------- Melden, Blockieren, Sperren ----------

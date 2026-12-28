@@ -6,7 +6,6 @@ const express = require('express');
 const { WebSocketServer } = require('ws');
 const { Lobby } = require('./lobby');
 const { IceServers } = require('./ice');
-const { Gifs } = require('./gifs');
 const { Moderation } = require('./moderation');
 const { legalPages, moderationPage } = require('./pages');
 
@@ -26,9 +25,9 @@ const SECURITY_HEADERS = {
   'Content-Security-Policy': [
     "default-src 'self'",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: https://*.klipy.com https://*.klipy.co",
+    "img-src 'self' data: blob: https://*.giphy.com",
     "media-src 'self' blob:",
-    "connect-src 'self' ws: wss:",
+    "connect-src 'self' ws: wss: https://api.giphy.com",
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
@@ -55,9 +54,9 @@ function messageBudget(burst, perSecond) {
   };
 }
 
-function createServer({ ice = new IceServers(), skipCooldownMs, env = {}, gifs = new Gifs({ key: env.KLIPY_API_KEY || '' }) } = {}) {
+function createServer({ ice = new IceServers(), skipCooldownMs, env = {} } = {}) {
   const moderation = new Moderation({ dir: env.DATA_DIR });
-  const lobby = new Lobby({ skipCooldownMs, moderation, gifs, iceConfig: () => ice.config() });
+  const lobby = new Lobby({ skipCooldownMs, moderation, giphyKey: (env.GIPHY_API_KEY || '').trim(), iceConfig: () => ice.config() });
 
   const app = express();
   app.disable('x-powered-by');

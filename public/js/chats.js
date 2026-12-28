@@ -4,13 +4,14 @@
 import { $, $$, esc, toast, showScreen, currentScreen } from './ui.js';
 import { clips, chatClip } from './clips.js';
 import { gifHtml, isSticker } from './gifs.js';
+import { imageHtml, loadImages, rememberImage, forgetImage } from './images.js';
 import { reactionButtons } from './reactions.js';
 import { startRecording, stopRecording, cancelRecording, stopVoice, voiceHtml, paintVoices, secsText } from './voice.js';
 
 const KEY = 'lily.chats';
 const MAX_MESSAGES = 500; // je Chat
 const MAX_AUDIO_SECS = 60;
-const MAX_WAITING_AUDIO = 20; // nicht zugestellte Sprachnachrichten, wie in server/contacts.js
+const MAX_WAITING = 20; // nicht zugestellte Sprachnachrichten und eigene Sticker, wie in server/contacts.js
 
 function load() {
   try {
@@ -25,7 +26,7 @@ export const newId = () => [...crypto.getRandomValues(new Uint8Array(12))].map((
 const timeText = (at) => new Date(at).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 // Für die Liste und Hinweise
-const preview = (m) => (m.audio ? '🎤 Sprachnachricht' : m.gif ? (isSticker(m.gif) ? 'Sticker' : 'GIF') : m.text);
+const preview = (m) => (m.audio ? '🎤 Sprachnachricht' : m.image ? 'Sticker' : m.gif ? (isSticker(m.gif) ? 'Sticker' : 'GIF') : m.text);
 
 /**
  * send(msg) -> true, wenn die Nachricht rausging
@@ -33,8 +34,8 @@ const preview = (m) => (m.audio ? '🎤 Sprachnachricht' : m.gif ? (isSticker(m.
  * onReport({ call, name, ref }): Person melden oder blockieren
  */
 export function setupChats({ send, pickGif, onReport }) {
-  // { id, name, age, ref, active, ended, unread, draft, at, messages: [{ id, me, text, gif?, audio?: { secs }, at, sent }] }
-  // Aufnahmen selbst liegen in clips.
+  // { id, name, age, ref, active, ended, unread, draft, at, messages: [{ id, me, text, gif?, audio?: { secs }, image?: { w, h }, at, sent }] }
+  // Aufnahmen und Bilder selbst liegen in clips.
   // Eine Nachricht kann mine und theirs haben: die Reaktionen von mir und der anderen Person.
   // chat.reacts: meine Reaktionen, die noch nicht angekommen sind, [{ id, to, e }]
   // active: beide haben behalten. sent: ist auf dem anderen Gerät angekommen.
@@ -67,7 +68,9 @@ export function setupChats({ send, pickGif, onReport }) {
   }
 
   function dropClip(chat, m) {
-    if (m.audio) clips.del(chatClip(chat.id, m.id)).catch(() => {});
+    if (!m.audio && !m.image) return;
+    clips.del(chatClip(chat.id, m.id)).catch(() => {});
+    forgetImage(chatClip(chat.id, m.id));
   }
 
   // ---------- Anzeige ----------
@@ -110,18 +113,19 @@ export function setupChats({ send, pickGif, onReport }) {
 
   function renderChat(chat) {
     const ul = $('#saved-list');
-    const body = (m) => (m.audio ? voiceHtml(chatClip(chat.id, m.id), m.audio.secs) : m.gif ? gifHtml(m.gif) : esc(m.text));
+    const body = (m) => (m.audio ? voiceHtml(chatClip(chat.id, m.id), m.audio.secs) : m.image ? imageHtml(chatClip(chat.id, m.id), m.image) : m.gif ? gifHtml(m.gif) : esc(m.text));
     const canReact = canWrite(chat);
     const reacted = (m) => [m.mine, m.theirs].filter(Boolean).join('');
     const smiley = (m) => (canReact ? `<button type="button" class="react-btn" data-react-to="${esc(m.id)}" title="Reagieren" aria-label="Auf diese Nachricht reagieren" aria-expanded="${reactTo === m.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14q4 4 8 0M9 9.5v.5M15 9.5v.5"/></svg></button>` : '');
     const key = `${chat.id}/${chat.messages.at(-1)?.id}`;
     const scroll = key === shownKey ? ul.scrollTop : null;
     shownKey = key;
-    ul.innerHTML = chat.messages.map((m) => `<li class="${m.me ? 'me' : 'them'}${m.gif ? ' has-gif' : ''}${m.gif && isSticker(m.gif) ? ' has-sticker' : ''}">
+    ul.innerHTML = chat.messages.map((m) => `<li class="${m.me ? 'me' : 'them'}${m.gif || m.image ? ' has-gif' : ''}${m.image || (m.gif && isSticker(m.gif)) ? ' has-sticker' : ''}">
       ${body(m)}${reacted(m) ? `<span class="reacted" aria-label="Reaktionen: ${esc(reacted(m))}">${esc(reacted(m))}</span>` : ''}
       <small>${timeText(m.at)}${m.me && !m.sent ? ' · noch nicht zugestellt' : ''}${smiley(m)}</small>
       ${canReact && reactTo === m.id ? `<span class="react-row" data-mine="${esc(m.mine || '')}">${reactionButtons()}</span>` : ''}</li>`).join('')
       || '<li class="chat-empty">Hier könnt ihr euch weiter schreiben.</li>';
+    loadImages(ul);
     ul.scrollTop = scroll ?? ul.scrollHeight; // beim Reagieren nicht wegspringen
     paintVoices();
     $('#saved-note').textContent = chat.ended
@@ -200,8 +204,13 @@ export function setupChats({ send, pickGif, onReport }) {
 
   $('#btn-saved-gif').addEventListener('click', async () => {
     const chat = find(openId);
-    const gif = await pickGif();
-    if (gif && canWrite(chat)) post(chat, { gif });
+    const choice = await pickGif();
+    if (!choice || !canWrite(chat)) return;
+    if (choice.gif) return void post(chat, { gif: choice.gif });
+    if (tooManyWaiting(chat)) return;
+    const { image } = choice;
+    const id = newId();
+    if (await store(chatClip(chat.id, id), image)) post(chat, { image: { w: image.w, h: image.h } }, id);
   });
 
   // Smiley antippen: Auswahl auf und zu. Denselben noch einmal: Reaktion weg.
@@ -228,6 +237,22 @@ export function setupChats({ send, pickGif, onReport }) {
 
   const transmitReact = (chat, { id, to, e }) => send({ type: 'chat:send', chat: chat.id, id, react: { to, e } });
 
+  function tooManyWaiting(chat) {
+    if (chat.messages.filter((m) => m.me && (m.audio || m.image) && !m.sent).length < MAX_WAITING) return false;
+    toast(`Warte, bis ${chat.name} deine letzten Sprachnachrichten und Sticker bekommen hat.`);
+    return true;
+  }
+
+  async function store(key, clip) {
+    try {
+      await clips.put(key, clip);
+      return true;
+    } catch {
+      toast('Das ließ sich nicht speichern. Ist der Speicher voll?');
+      return false;
+    }
+  }
+
   function showRecorder(on) {
     $('#saved-recorder').hidden = !on;
     $('#saved-compose').hidden = on;
@@ -236,10 +261,7 @@ export function setupChats({ send, pickGif, onReport }) {
   $('#btn-voice').addEventListener('click', () => {
     const chat = find(openId);
     if (!canWrite(chat) || recording) return;
-    if (chat.messages.filter((m) => m.me && m.audio && !m.sent).length >= MAX_WAITING_AUDIO) {
-      toast(`Warte, bis ${chat.name} deine letzten Sprachnachrichten bekommen hat.`);
-      return;
-    }
+    if (tooManyWaiting(chat)) return;
     recording = chat.id;
     $('#saved-recorder time').textContent = 'Mikrofon startet …';
     showRecorder(true);
@@ -251,13 +273,7 @@ export function setupChats({ send, pickGif, onReport }) {
         showRecorder(false);
         if (!clip || !canWrite(chat)) return;
         const id = newId();
-        try {
-          await clips.put(chatClip(chat.id, id), clip);
-        } catch {
-          toast('Die Aufnahme ließ sich nicht speichern. Ist der Speicher voll?');
-          return;
-        }
-        post(chat, { audio: { secs: clip.secs } }, id);
+        if (await store(chatClip(chat.id, id), clip)) post(chat, { audio: { secs: clip.secs } }, id);
       },
     });
   });
@@ -288,9 +304,10 @@ export function setupChats({ send, pickGif, onReport }) {
   async function transmit(chat, m) {
     const msg = { type: 'chat:send', chat: chat.id, id: m.id, text: m.text };
     if (m.gif) msg.gif = m.gif;
-    if (m.audio) {
-      msg.audio = await clips.get(chatClip(chat.id, m.id)).catch(() => null);
-      if (!msg.audio) return;
+    if (m.audio || m.image) {
+      const clip = await clips.get(chatClip(chat.id, m.id)).catch(() => null);
+      if (!clip) return;
+      msg[m.audio ? 'audio' : 'image'] = clip;
     }
     send(msg);
   }
@@ -322,12 +339,12 @@ export function setupChats({ send, pickGif, onReport }) {
         toast(`${chat.name} hat euren Chat auch behalten. Schreibt euch!`);
         break;
       case 'chat:msg':
-        if (msg.audio && !chat.messages.some((m) => m.id === msg.id)) {
+        if ((msg.audio || msg.image) && !chat.messages.some((m) => m.id === msg.id)) {
           // Erst sichern, dann quittieren: Danach hat der Server sie nicht mehr.
           try {
-            await clips.put(chatClip(chat.id, msg.id), msg.audio);
+            await clips.put(chatClip(chat.id, msg.id), msg.audio || msg.image);
           } catch {
-            toast('Eine Sprachnachricht passt nicht mehr in den Speicher. Lösche alte Chats.');
+            toast('Eine Nachricht passt nicht mehr in den Speicher. Lösche alte Chats.');
             return;
           }
           chat = find(msg.chat); // inzwischen gelöscht?
@@ -343,7 +360,7 @@ export function setupChats({ send, pickGif, onReport }) {
         }
         if (chat.messages.some((m) => m.id === msg.id)) return; // schon da, nur die Quittung ging verloren
         chat.active = true;
-        push(chat, { id: msg.id, me: false, text: msg.text, ...(msg.gif && { gif: msg.gif }), ...(msg.audio && { audio: { secs: msg.audio.secs } }), at: msg.at });
+        push(chat, { id: msg.id, me: false, text: msg.text, ...(msg.gif && { gif: msg.gif }), ...(msg.audio && { audio: { secs: msg.audio.secs } }), ...(msg.image && { image: { w: msg.image.w, h: msg.image.h } }), at: msg.at });
         if (!visible(chat.id)) {
           chat.unread = (chat.unread || 0) + 1;
           const text = preview(msg);
@@ -381,7 +398,7 @@ export function setupChats({ send, pickGif, onReport }) {
   return {
     handle,
     open: () => show(null),
-    clipKeys: () => list.flatMap((c) => c.messages.filter((m) => m.audio).map((m) => chatClip(c.id, m.id))),
+    clipKeys: () => list.flatMap((c) => c.messages.filter((m) => m.audio || m.image).map((m) => chatClip(c.id, m.id))),
     back,
     close,
     remove,
@@ -397,6 +414,14 @@ export function setupChats({ send, pickGif, onReport }) {
     /** person: { call, name, age, ref }, log: Chat aus dem Gespräch */
     add(person, log) {
       if (find(person.call)) return;
+      const messages = log.map((m) => {
+        const id = m.id || newId();
+        if (!m.image) return { ...m, id, sent: true };
+        const key = chatClip(person.call, id);
+        rememberImage(key, m.image);
+        clips.put(key, m.image).catch(() => toast('Ein Sticker ließ sich nicht speichern. Ist der Speicher voll?'));
+        return { ...m, id, sent: true, image: { w: m.image.w, h: m.image.h } };
+      });
       list.push({
         id: person.call,
         name: person.name,
@@ -406,7 +431,7 @@ export function setupChats({ send, pickGif, onReport }) {
         ended: false,
         unread: 0,
         at: Date.now(),
-        messages: log.map((m) => ({ ...m, id: m.id || newId(), sent: true })),
+        messages,
       });
       save();
     },

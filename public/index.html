@@ -293,15 +293,18 @@
   <div class="overlay" id="gif-overlay" hidden>
     <div class="dialog gifs">
       <form id="gif-form" class="q-custom">
-        <input id="gif-search" type="search" maxlength="50" aria-label="Sticker und GIFs suchen" autocomplete="off">
+        <input id="gif-search" type="search" placeholder="Suchen" maxlength="50" aria-label="Sticker und GIFs suchen" autocomplete="off">
         <button type="button" class="btn ghost small" id="btn-gif-cancel">Schließen</button>
       </form>
       <div class="kinds">
         <button type="button" class="chip" data-kind="stickers">Sticker</button>
         <button type="button" class="chip" data-kind="gifs">GIFs</button>
+        <button type="button" class="chip" data-kind="giphy" hidden>GIPHY-Sticker</button>
       </div>
       <p id="gif-note" role="status" hidden></p>
       <div class="gif-grid" id="gif-grid"></div>
+      <p class="giphy-mark" id="giphy-mark" hidden>Powered By GIPHY</p>
+      <input type="file" id="sticker-file" accept="image/*" hidden>
     </div>
   </div>
 
@@ -361,7 +364,7 @@
   <div class="overlay" id="delete-overlay" hidden>
     <div class="dialog">
       <h3>Meine Daten löschen?</h3>
-      <p>Dein Profil, deine Texte und Aufnahmen, deine gespeicherten Chats, deine Zustimmung und die Liste blockierter Personen werden auf diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.</p>
+      <p>Dein Profil, deine Texte und Aufnahmen, deine eigenen Sticker, deine gespeicherten Chats, deine Zustimmung und die Liste blockierter Personen werden auf diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.</p>
       <button class="btn danger block" type="button" id="btn-delete-ok">Löschen</button>
       <button class="btn ghost block" type="button" id="btn-delete-cancel">Abbrechen</button>
     </div>

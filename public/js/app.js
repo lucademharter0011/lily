@@ -7,6 +7,7 @@ import { GamesPanel } from './games.js';
 import { PromptEditor, renderPartnerProfile } from './profile.js';
 import { setupChats, newId } from './chats.js';
 import { setupGifs, gifHtml, isSticker } from './gifs.js';
+import { imageHtml, rememberImage, forgetImage, ownStickers } from './images.js';
 import { setupCallReactions } from './reactions.js';
 import { clips, promptClip } from './clips.js';
 import { setVoiceDemo, setVoiceLoader, cancelRecording, stopVoice } from './voice.js';
@@ -258,6 +259,7 @@ function handle(msg) {
   switch (msg.type) {
     case 'hello':
       el.online.textContent = msg.online;
+      gifs.setKey(msg.giphy);
       checkConnection();
       break;
     case 'pong':
@@ -296,9 +298,6 @@ function handle(msg) {
     }
     case 'react':
       if (state.call) reactions.fly(msg.e);
-      break;
-    case 'gif:results':
-      gifs.onResults(msg);
       break;
     case 'chat:active':
     case 'chat:msg':
@@ -889,9 +888,9 @@ const safety = setupSafety({
     showScreen('search');
   },
 });
-const gifs = setupGifs({ send });
+const gifs = setupGifs();
 const reactions = setupCallReactions({ onReact: (e) => Boolean(state.call) && send({ type: 'react', e }) });
-const chats = setupChats({ send, pickGif: () => gifs.pick(), onReport: (person) => safety.openReport(person) });
+const chats = setupChats({ send, pickGif: () => gifs.pick({ own: true }), onReport: (person) => safety.openReport(person) });
 
 for (const id of ['#btn-report', '#btn-report-last', '#btn-report-ended', '#btn-report-keep']) {
   $(id).addEventListener('click', () => { if (state.lastCall) safety.openReport(state.lastCall); });
@@ -960,20 +959,22 @@ function selectTab(name) {
 for (const t of $$('.tab')) t.addEventListener('click', () => selectTab(t.dataset.tab));
 
 function resetChat() {
+  for (const m of state.chatLog) if (m.image) forgetImage(`call:${m.id}`);
   state.chatLog = [];
   el.chatList.innerHTML = '<li class="chat-empty">Kein Mikro zur Hand? Hier könnt ihr auch schreiben.</li>';
   el.chatDot.hidden = true;
 }
 
-// content: Text oder { id, text, gif }
+// content: Text oder { id, text, gif, image }
 function addChat(content, who) {
-  const { id, text, gif } = typeof content === 'string' ? { text: content } : content;
+  const { id = newId(), text, gif, image } = typeof content === 'string' ? { text: content } : content;
   const empty = el.chatList.querySelector('.chat-empty');
   if (empty) empty.remove();
-  if (who !== 'sys') state.chatLog.push({ ...(id && { id }), me: who === 'me', text, ...(gif && { gif }), at: Date.now() });
+  if (who !== 'sys') state.chatLog.push({ id, me: who === 'me', text, ...(gif && { gif }), ...(image && { image }), at: Date.now() });
   const li = document.createElement('li');
-  li.className = gif ? `${who} has-gif${isSticker(gif) ? ' has-sticker' : ''}` : who;
-  li.innerHTML = gif ? gifHtml(gif) : esc(text);
+  if (image) rememberImage(`call:${id}`, image);
+  li.className = gif || image ? `${who} has-gif${image || isSticker(gif) ? ' has-sticker' : ''}` : who;
+  li.innerHTML = image ? imageHtml(`call:${id}`, image) : gif ? gifHtml(gif) : esc(text);
   el.chatList.append(li);
   el.chatList.scrollTop = el.chatList.scrollHeight;
   if (who === 'them' && !$('#panel-chat').classList.contains('active')) el.chatDot.hidden = false;
@@ -990,11 +991,11 @@ el.chatForm.addEventListener('submit', (e) => {
 });
 $('#btn-call-gif').addEventListener('click', async () => {
   const { call } = state;
-  const gif = await gifs.pick();
-  if (!gif || !call || state.call !== call) return;
+  const choice = await gifs.pick({ own: state.matched });
+  if (!choice || !call || state.call !== call) return;
   const id = newId();
-  send({ type: 'chat', gif, id });
-  addChat({ id, text: '', gif }, 'me');
+  send({ type: 'chat', ...choice, id });
+  addChat({ id, text: '', ...choice }, 'me');
 });
 
 // Autoplay-Sperre lösen, falls der Browser den Ton blockiert hat
@@ -1008,7 +1009,7 @@ async function init() {
   loadProfile();
   showMe();
   setVoiceDemo(state.demo);
-  clips.prune([...promptEditor.clipKeys(), ...chats.clipKeys()]).catch(() => {});
+  clips.prune([...promptEditor.clipKeys(), ...chats.clipKeys(), ...ownStickers.clipKeys()]).catch(() => {});
   $('#btn-demo').hidden = isStoreApp;
   if (state.demo) $('#start-hint').textContent = 'Demo-Modus: Testton statt Mikrofon, gezeichnete Kamera.';
   state.device = await deviceId(); // vor dem Verbinden, sonst greift eine Blockierung nicht

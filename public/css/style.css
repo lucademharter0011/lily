@@ -694,6 +694,7 @@ body::before {
 .chat-list .gif { display: block; border-radius: 16px; }
 .chat-list img.gif { width: auto; height: auto; max-width: min(220px, 100%); background: var(--surface-2); }
 .chat-list li.me.has-gif { text-align: right; }
+.chat-list li.me > .gif { margin-left: auto; }
 .gif.anim { display: grid; place-items: center; font-size: 52px; line-height: 1; background: radial-gradient(circle at 30% 20%, rgba(255, 111, 168, .28), transparent 65%), radial-gradient(circle at 80% 90%, rgba(180, 140, 255, .28), transparent 65%), var(--surface-2); }
 .chat-list .gif.anim { display: grid; width: 140px; height: 140px; font-size: 76px; overflow: hidden; }
 .anim > span { animation: gif-pop 1.4s ease-in-out infinite; }
@@ -718,6 +719,16 @@ body::before {
 .chat-list .gif.anim.sticker { width: 150px; height: 150px; overflow: visible; }
 .gif-grid .gif.sticker { object-fit: contain; }
 .chat-list img.gif.sticker { max-width: min(160px, 100%); background: none; border-radius: 0; }
+
+/* Eigene Sticker */
+.gif-grid .own-add { display: grid; place-content: center; justify-items: center; gap: 2px; border: 2px dashed var(--line); background: none; color: var(--muted); font-size: 13px; font-weight: 600; }
+.own-add b { color: var(--accent); font-size: 30px; line-height: 1; }
+.own-tile { position: relative; display: grid; }
+.gif-grid .own-del { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border-radius: 50%; background: rgba(0, 0, 0, .65); font-size: 12px; }
+.gif-grid .own-del.armed { background: var(--danger); }
+.gif-grid .gif.own { padding: 6px; }
+.chat-list img.gif.own { max-width: min(180px, 100%); border-radius: 14px; }
+.dialog .giphy-mark { font-size: 12px; font-weight: 700; text-align: center; letter-spacing: .04em; }
 
 /* ============ Schnelle Smileys ============ */
 .react-sky { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }

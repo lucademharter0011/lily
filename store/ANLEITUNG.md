@@ -98,6 +98,7 @@ lily is a voice call app. When the user starts a call and then switches to anoth
 | Sexuelle Orientierung | Ja | Ja | App-Funktion |
 | Andere personenbezogene Daten (Alter, Geschlecht) | Nein (Alter steht in Meldungen) | Ja | App-Funktion, Sicherheit |
 | Sprachaufnahmen (Prompts, Sprachnachrichten) | Nein (bis zur Zustellung gespeichert) | Nein | App-Funktion |
+| Fotos (eigene Sticker) | Nein (bis zur Zustellung gespeichert) | Nein | App-Funktion |
 | Andere In-App-Nachrichten (Chat) | Nein (bis zur Zustellung gespeichert) | Nein | App-Funktion |
 | Andere von Nutzern erstellte Inhalte (Profiltexte, Meldungen) | Nein | Nein | App-Funktion, Sicherheit |
 | Geräte- oder andere IDs | Nein | Ja | Betrugsprävention, Sicherheit |

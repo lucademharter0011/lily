@@ -274,7 +274,8 @@ public/
   js/voice.js       Aufnehmen und Abspielen
   js/clips.js       Speicher für Aufnahmen (IndexedDB)
   js/gifs.js        Auswahl für Sticker und GIFs, eingebaute GIFs
-  js/stickers.js    Eigene Sticker (SVG)
+  js/stickers.js    Lily-Sticker (SVG)
+  js/images.js      Eigene Bilder als Sticker
   js/reactions.js   Schnelle Smileys
 test/               Tests für Matching, Spiele und Server (node:test)
 ```
@@ -294,10 +295,13 @@ Neue Vorschläge kommen in `public/js/profile.js` (`PROMPTS`), neue Fragen in
 
 **Aufnahmen und GIFs:** Aufnahmen liegen in IndexedDB. Die aus dem Profil gehen einmal je
 Verbindung an den Server, die andere Person lädt sie erst beim Antippen. Sprachnachrichten
-wartet der Server im Arbeitsspeicher ab, bis sie zugestellt sind. Im GIF-Fenster gibt es immer
-eigene animierte Reaktionen (`public/js/gifs.js`). Für die große GIF-Suche trägst du bei Render
-unter **Environment** einen Schlüssel als `KLIPY_API_KEY` ein, den es kostenlos auf
-<https://partner.klipy.com> gibt. Testschlüssel erlauben 100 Anfragen pro Stunde.
+wartet der Server im Arbeitsspeicher ab, bis sie zugestellt sind. Eigene Sticker werden
+auf dem Gerät verkleinert und erst nach dem Match verschickt. Im GIF-Fenster gibt es immer
+eingebaute GIFs (`public/js/gifs.js`). Für GIPHY trägst du bei Render unter **Environment**
+einen Schlüssel als `GIPHY_API_KEY` ein. Den gibt es kostenlos auf
+<https://developers.giphy.com/dashboard/> (Typ „API“). Er ist auf 100 Suchen pro Stunde für alle
+zusammen begrenzt, für mehr muss man bei GIPHY einen Produktionsschlüssel beantragen. Die
+Geräte suchen direkt bei GIPHY, deshalb ist der Schlüssel im Browser sichtbar.
 
 **Spiele:** Die Regeln laufen nur auf dem Server. Er prüft jeden Zug und schickt
 jeder Person nur, was sie sehen darf – die eigene Figur bei „Wer bin ich?“ also erst,

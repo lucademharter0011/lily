@@ -33,9 +33,9 @@ services:
         sync: false
       - key: CONTACT_EMAIL
         sync: false
-      # GIF-Suche im Chat. Kostenloser Schlüssel von https://partner.klipy.com. Ohne ihn gibt
-      # es nur die eingebauten Reaktionen.
-      - key: KLIPY_API_KEY
+      # GIFs von GIPHY. Kostenloser Schlüssel (Typ „API“) von https://developers.giphy.com/dashboard/.
+      # Er geht an die Geräte, so verlangt es GIPHY. Ohne ihn gibt es nur die eingebauten GIFs.
+      - key: GIPHY_API_KEY
         sync: false
       # Passwort für /moderation. Render denkt sich eines aus, es steht dann unter Environment.
       - key: ADMIN_PASSWORD

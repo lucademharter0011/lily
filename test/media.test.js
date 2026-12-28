@@ -4,15 +4,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { WebSocket } = require('ws');
 const { Lobby } = require('../server/lobby');
-const { Gifs } = require('../server/gifs');
-const { cleanAudio, cleanGif } = require('../server/media');
+const { cleanAudio, cleanImage, cleanGif } = require('../server/media');
 const { createServer } = require('../server');
 
 const dev = (n) => `geraet-${String(n).padStart(12, '0')}`;
 const data = 'QUJD'.repeat(50);
 const clip = { mime: 'audio/webm', secs: 7, data };
 const CLIP = 'aufnahme-0001';
-const gif = { url: 'https://static.klipy.com/a/b.webp', w: 220, h: 160 };
+const gif = { url: 'https://media1.giphy.com/media/v1.abc/xyz/200w.webp?cid=1&rid=200w.webp&ct=g', w: 220, h: 160 };
 
 function person(lobby, n) {
   const sent = [];
@@ -47,10 +46,10 @@ test('Aufnahmen: nur echte Tonformate in erlaubter Größe', () => {
   }
 });
 
-test('GIFs: nur eingebaute und Bilder von KLIPY', () => {
+test('GIFs: nur eingebaute und Bilder von GIPHY', () => {
   assert.deepEqual(cleanGif({ ...gif, extra: 1 }), gif);
   assert.deepEqual(cleanGif({ b: 'herz' }), { b: 'herz' });
-  for (const url of ['http://static.klipy.com/a.gif', 'https://boese.example/a.gif', 'https://klipy.com.boese.example/a.gif', 'https://boeseklipy.com/a.gif', 'https://x@static.klipy.com/a.gif', 'https://static.klipy.com/a.svg', 'javascript:alert(1)']) {
+  for (const url of ['http://media1.giphy.com/a.gif', 'https://boese.example/a.gif', 'https://media.giphy.com.boese.example/a.gif', 'https://boesegiphy.com/a.gif', 'https://x@media1.giphy.com/a.gif', 'https://media1.giphy.com/a.svg', 'javascript:alert(1)']) {
     assert.equal(cleanGif({ ...gif, url }), null, url);
   }
   assert.equal(cleanGif({ ...gif, w: '1" onload="x' }), null);
@@ -100,9 +99,9 @@ test('Sprachnachricht und GIF kommen im gespeicherten Chat an, auch später', ()
   const { a, b, call } = kept(lobby);
   a.send({ type: 'chat:send', chat: call, id: 'nachricht-1', audio: clip });
   assert.deepEqual(b.last('chat:msg').audio, clip);
-  assert.ok(lobby.contacts.audioSize() > 0);
+  assert.ok(lobby.contacts.bigSize() > 0);
   b.send({ type: 'chat:got', chat: call, id: 'nachricht-1' });
-  assert.equal(lobby.contacts.audioSize(), 0, 'nach der Zustellung weg');
+  assert.equal(lobby.contacts.bigSize(), 0, 'nach der Zustellung weg');
   lobby.disconnect(b.client);
   a.send({ type: 'chat:send', chat: call, id: 'nachricht-2', gif });
   a.send({ type: 'chat:send', chat: call, id: 'nachricht-3', gif: { ...gif, url: 'https://boese.example/a.gif' } });
@@ -131,43 +130,43 @@ test('Im Gespräch gehen GIFs, aber keine Sprachnachrichten', () => {
   assert.deepEqual(b.all('chat'), [{ type: 'chat', text: 'GIF', gif: { b: 'herz' } }]);
 });
 
-test('GIF-Suche: ohne Schlüssel aus, mit Schlüssel gefiltert und zwischengespeichert', async () => {
-  const off = new Lobby();
-  const x = person(off, 1);
-  await off.searchGifs(x.client, 'hallo');
-  assert.deepEqual(x.last('gif:results'), { type: 'gif:results', kind: 'gifs', q: 'hallo', enabled: false, items: [] });
-
-  const urls = [];
-  const fetch = async (url) => {
-    urls.push(url);
-    return {
-      ok: true,
-      json: async () => ({ result: true, data: { data: [
-        { type: 'gif', file: { sm: { webp: { url: gif.url, width: 220, height: 160 } } } },
-        { type: 'ad', content: '<script>' },
-        { type: 'gif', file: { sm: { gif: { url: 'https://boese.example/a.gif', width: 1, height: 1 } } } },
-      ] } }),
-    };
-  };
-  const lobby = new Lobby({ gifs: new Gifs({ key: 'geheim', fetch }) });
-  const p = person(lobby, 1);
-  await lobby.searchGifs(p.client, 'Hallo');
-  await lobby.searchGifs(p.client, 'hallo');
-  assert.deepEqual(p.last('gif:results').items, [gif]);
-  assert.equal(urls.length, 1);
-  assert.match(urls[0], /\/gifs\/search\?.*content_filter=high.*q=hallo/);
-  assert.ok(!JSON.stringify(p.sent).includes('geheim'));
+test('Nur mit Schlüssel erfahren die Geräte von GIPHY', () => {
+  assert.deepEqual(person(new Lobby(), 1).last('hello'), { type: 'hello', online: 1 });
+  assert.equal(person(new Lobby({ giphyKey: 'k' }), 1).last('hello').giphy, 'k');
 });
 
-test('GIF-Suche: Ausfall und zu viele Suchen geben eine leere Antwort', async () => {
-  const lobby = new Lobby({ gifs: new Gifs({ key: 'k', fetch: async () => { throw new Error('weg'); } }) });
-  const p = person(lobby, 1);
-  await lobby.searchGifs(p.client, 'x');
-  assert.equal(p.last('gif:results').items, null);
-  let calls = 0;
-  lobby.gifs = { enabled: true, search: async () => { calls++; return []; } };
-  for (let i = 0; i < 60; i++) await lobby.searchGifs(p.client, `s${i}`);
-  assert.equal(calls, 39);
+const image = { mime: 'image/png', w: 100, h: 80, data: `iVBORw0KGgo${'A'.repeat(89)}` };
+
+test('Eigene Sticker: nur echte Bilder, kein SVG', () => {
+  assert.deepEqual(cleanImage({ ...image, fremd: 1 }), image);
+  for (const bad of [null, { ...image, mime: 'image/svg+xml' }, { ...image, mime: 'constructor' }, { ...image, mime: 'image/gif' }, { ...image, data: `${image.data}"` }, { ...image, w: 321 }, { ...image, h: '80' }, { ...image, data: image.data + 'A'.repeat(700_000) }]) {
+    assert.equal(cleanImage(bad), null);
+  }
+});
+
+test('Eigene Sticker gehen erst nach dem Match', () => {
+  const lobby = new Lobby();
+  const [a, b] = [person(lobby, 1), person(lobby, 2)];
+  a.join();
+  b.join();
+  a.send({ type: 'chat', image });
+  assert.equal(b.last('chat'), undefined);
+  a.send({ type: 'swipe', dir: 'right' });
+  b.send({ type: 'swipe', dir: 'right' });
+  a.send({ type: 'chat', image });
+  assert.deepEqual(b.last('chat'), { type: 'chat', text: 'Sticker', image });
+});
+
+test('Eigene Sticker warten im gespeicherten Chat, zusammen mit Aufnahmen höchstens 20', () => {
+  const lobby = new Lobby();
+  const { a, b, call } = kept(lobby);
+  lobby.disconnect(b.client);
+  for (let i = 0; i < 15; i++) a.send({ type: 'chat:send', chat: call, id: `bild-${1000 + i}`, image });
+  for (let i = 0; i < 15; i++) a.send({ type: 'chat:send', chat: call, id: `ton-${1000 + i}`, audio: clip });
+  const again = person(lobby, 2);
+  again.send({ type: 'identify', device: dev(2), chats: [call] });
+  assert.equal(again.all('chat:msg').length, 20);
+  assert.deepEqual(again.all('chat:msg')[0].image, image);
 });
 
 test('Eine volle Aufnahme passt durch die echte Verbindung', async () => {
@@ -204,22 +203,10 @@ test('Eine volle Aufnahme passt durch die echte Verbindung', async () => {
   await close();
 });
 
-test('Sticker: eingebaut und aus der Suche', async () => {
+test('Sticker: eingebaut und von GIPHY', () => {
   assert.deepEqual(cleanGif({ st: 'kuss', x: 1 }), { st: 'kuss' });
   assert.equal(cleanGif({ st: '<b>' }), null);
   assert.deepEqual(cleanGif({ ...gif, sticker: true }), { ...gif, sticker: true });
-  const urls = [];
-  const fetch = async (url) => {
-    urls.push(url);
-    return { ok: true, json: async () => ({ data: { data: [{ file: { sm: { webp: { url: gif.url, width: 220, height: 160 } } } }] } }) };
-  };
-  const lobby = new Lobby({ gifs: new Gifs({ key: 'k', fetch }) });
-  const p = person(lobby, 1);
-  await lobby.searchGifs(p.client, 'hi', 'gifs');
-  await lobby.searchGifs(p.client, 'hi', 'stickers');
-  assert.deepEqual(p.last('gif:results').items, [{ ...gif, sticker: true }]);
-  assert.equal(urls.length, 2, 'getrennt gemerkt');
-  assert.match(urls[1], /\/stickers\/search\?/);
 });
 
 test('Smileys im Gespräch: nur die aus der Liste', () => {
