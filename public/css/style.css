@@ -204,7 +204,7 @@ body::before {
 .topbar { display: flex; align-items: center; justify-content: space-between; height: 44px; }
 .timer { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; letter-spacing: .04em; }
 
-.card-zone { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 12px 0; }
+.card-zone { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 12px 0; }
 .partner-card {
   position: relative; height: 100%; max-height: 680px; max-width: 100%; aspect-ratio: 3 / 4;
   border-radius: 28px; overflow: hidden; background: #000;
@@ -680,7 +680,7 @@ body::before {
 .round-btn { flex: none; width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface-2); }
 .round-btn svg { width: 20px; height: 20px; }
 .round-btn.primary { background: var(--grad); border-color: transparent; color: #1a0612; }
-.gif-btn { flex: none; height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); font-size: 13px; font-weight: 800; }
+.gif-btn { flex: none; width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface-2); }
 :is(.round-btn, .gif-btn):hover { border-color: var(--accent); }
 
 /* ============ GIFs ============ */
@@ -709,6 +709,40 @@ body::before {
 @keyframes gif-jump { 0%, 100% { transform: translateY(8%) scale(1.06, .94); } 50% { transform: translateY(-16%); } }
 @keyframes gif-spin { to { transform: rotate(360deg); } }
 @keyframes gif-sink { 0%, 100% { transform: none; } 50% { transform: translateY(8%) scale(1.05, .88); } }
+
+/* ============ Sticker ============ */
+.kinds { display: flex; gap: 8px; }
+.sticker svg { display: block; width: 100%; height: 100%; stroke: none; overflow: visible; }
+.gif.anim.sticker { grid-template: 100% / 100%; background: none; }
+.anim.sticker > span { width: 84%; height: 84%; }
+.chat-list .gif.anim.sticker { width: 150px; height: 150px; overflow: visible; }
+.gif-grid .gif.sticker { object-fit: contain; }
+.chat-list img.gif.sticker { max-width: min(160px, 100%); background: none; border-radius: 0; }
+
+/* ============ Schnelle Smileys ============ */
+.react-sky { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.react-sky span { position: absolute; bottom: 12%; line-height: 1; animation: fly 2.4s ease-out both; }
+@keyframes fly { 0% { transform: translateY(40px) scale(.3); opacity: 0; } 15% { transform: none; opacity: 1; } 70% { opacity: 1; } 100% { transform: translateY(-320px) rotate(14deg); opacity: 0; } }
+.react-open {
+  position: absolute; right: 14px; bottom: 16px; width: 44px; height: 44px; display: grid; place-items: center; padding: 0;
+  border: 1px solid var(--line); border-radius: 50%; background: rgba(23, 20, 28, .8); color: var(--text);
+}
+.react-open[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+.partner-info { padding-right: 70px !important; }
+.quick-bar, .react-row { display: flex; gap: 2px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); }
+.quick-bar { position: absolute; left: 50%; bottom: 82px; z-index: 3; transform: translateX(-50%); max-width: calc(100% - 16px); box-shadow: 0 10px 40px rgba(0, 0, 0, .7); animation: fade .15s ease; }
+:is(.quick-bar, .react-row) button { flex: 0 1 40px; width: 40px; min-width: 0; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; font-size: 24px; line-height: 1; transition: transform .12s; }
+:is(.quick-bar, .react-row) button:hover { transform: scale(1.2); }
+:is(.quick-bar, .react-row) button:active { transform: scale(.85); }
+.react-btn { width: 28px; height: 28px; margin-left: 4px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); vertical-align: middle; }
+.react-btn:is(:hover, [aria-expanded="true"]) { color: var(--accent); }
+.react-btn svg { width: 16px; height: 16px; display: block; margin: auto; }
+.react-row { width: max-content; max-width: 100%; margin-top: 6px; animation: fade .15s ease; }
+.chat-list li.me .react-row { margin-left: auto; }
+.react-row button { flex-basis: 34px; height: 36px; font-size: 21px; }
+.reacted { display: block; width: fit-content; margin: 6px 0 0; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: 16px; line-height: 1.4; }
+.chat-list li.me .reacted { margin-left: auto; }
+.chat-list li:has(.react-row) { max-width: 100%; }
 
 /* ============ Mobil ============ */
 @media (max-width: 900px) {
@@ -763,6 +797,10 @@ body::before {
   .call:has(#panel-games.active .game) :is(.partner-name, .partner-name .age) { font-size: 16px; }
   .call:has(#panel-games.active .game) .partner-status { margin-top: 3px; font-size: 11px; }
   .call:has(#panel-games.active .game) .partner-status::before { display: inline-block; margin-right: 6px; }
+  .call:has(#panel-games.active .game) .react-open { right: 6px; bottom: auto; top: 6px; width: 32px; height: 32px; }
+  .call:has(#panel-games.active .game) .partner-info { padding-right: 10px !important; }
+  .call:has(#panel-games.active .game) .card-zone { position: static; }
+  .call:has(#panel-games.active .game) .quick-bar { bottom: 8px; }
   .call:has(#panel-games.active .game) .stamp { top: 14px; font-size: 14px; border-width: 2px; }
   .call:has(#panel-games.active .game) .controls { gap: 8px; }
   .call:has(#panel-games.active .game) .round { width: 44px; height: 44px; }

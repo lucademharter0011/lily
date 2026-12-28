@@ -3,7 +3,8 @@
 
 import { $, $$, esc, toast, showScreen, currentScreen } from './ui.js';
 import { clips, chatClip } from './clips.js';
-import { gifHtml } from './gifs.js';
+import { gifHtml, isSticker } from './gifs.js';
+import { reactionButtons } from './reactions.js';
 import { startRecording, stopRecording, cancelRecording, stopVoice, voiceHtml, paintVoices, secsText } from './voice.js';
 
 const KEY = 'lily.chats';
@@ -20,11 +21,11 @@ function load() {
   }
 }
 
-const newId = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
+export const newId = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const timeText = (at) => new Date(at).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 // Für die Liste und Hinweise
-const preview = (m) => (m.audio ? '🎤 Sprachnachricht' : m.gif ? 'GIF' : m.text);
+const preview = (m) => (m.audio ? '🎤 Sprachnachricht' : m.gif ? (isSticker(m.gif) ? 'Sticker' : 'GIF') : m.text);
 
 /**
  * send(msg) -> true, wenn die Nachricht rausging
@@ -34,10 +35,14 @@ const preview = (m) => (m.audio ? '🎤 Sprachnachricht' : m.gif ? 'GIF' : m.tex
 export function setupChats({ send, pickGif, onReport }) {
   // { id, name, age, ref, active, ended, unread, draft, at, messages: [{ id, me, text, gif?, audio?: { secs }, at, sent }] }
   // Aufnahmen selbst liegen in clips.
+  // Eine Nachricht kann mine und theirs haben: die Reaktionen von mir und der anderen Person.
+  // chat.reacts: meine Reaktionen, die noch nicht angekommen sind, [{ id, to, e }]
   // active: beide haben behalten. sent: ist auf dem anderen Gerät angekommen.
   let list = load();
   let openId = null;
 
+  let reactTo = null; // ID der Nachricht, für die gerade die Smileys offen sind
+  let shownKey = ''; // was zuletzt gezeichnet wurde
   let recording = null; // Chat-ID, für die gerade aufgenommen wird
   const form = $('#saved-form');
   const input = $('#saved-input');
@@ -106,9 +111,18 @@ export function setupChats({ send, pickGif, onReport }) {
   function renderChat(chat) {
     const ul = $('#saved-list');
     const body = (m) => (m.audio ? voiceHtml(chatClip(chat.id, m.id), m.audio.secs) : m.gif ? gifHtml(m.gif) : esc(m.text));
-    ul.innerHTML = chat.messages.map((m) => `<li class="${m.me ? 'me' : 'them'}${m.gif ? ' has-gif' : ''}">${body(m)}<small>${timeText(m.at)}${m.me && !m.sent ? ' · noch nicht zugestellt' : ''}</small></li>`).join('')
+    const canReact = canWrite(chat);
+    const reacted = (m) => [m.mine, m.theirs].filter(Boolean).join('');
+    const smiley = (m) => (canReact ? `<button type="button" class="react-btn" data-react-to="${esc(m.id)}" title="Reagieren" aria-label="Auf diese Nachricht reagieren" aria-expanded="${reactTo === m.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14q4 4 8 0M9 9.5v.5M15 9.5v.5"/></svg></button>` : '');
+    const key = `${chat.id}/${chat.messages.at(-1)?.id}`;
+    const scroll = key === shownKey ? ul.scrollTop : null;
+    shownKey = key;
+    ul.innerHTML = chat.messages.map((m) => `<li class="${m.me ? 'me' : 'them'}${m.gif ? ' has-gif' : ''}${m.gif && isSticker(m.gif) ? ' has-sticker' : ''}">
+      ${body(m)}${reacted(m) ? `<span class="reacted" aria-label="Reaktionen: ${esc(reacted(m))}">${esc(reacted(m))}</span>` : ''}
+      <small>${timeText(m.at)}${m.me && !m.sent ? ' · noch nicht zugestellt' : ''}${smiley(m)}</small>
+      ${canReact && reactTo === m.id ? `<span class="react-row" data-mine="${esc(m.mine || '')}">${reactionButtons()}</span>` : ''}</li>`).join('')
       || '<li class="chat-empty">Hier könnt ihr euch weiter schreiben.</li>';
-    ul.scrollTop = ul.scrollHeight;
+    ul.scrollTop = scroll ?? ul.scrollHeight; // beim Reagieren nicht wegspringen
     paintVoices();
     $('#saved-note').textContent = chat.ended
       ? `${chat.name} hat den Chat beendet.`
@@ -123,6 +137,8 @@ export function setupChats({ send, pickGif, onReport }) {
       stopVoice();
     }
     openId = id;
+    reactTo = null;
+    shownKey = '';
     disarm();
     const chat = find(id);
     if (chat) {
@@ -187,6 +203,30 @@ export function setupChats({ send, pickGif, onReport }) {
     const gif = await pickGif();
     if (gif && canWrite(chat)) post(chat, { gif });
   });
+
+  // Smiley antippen: Auswahl auf und zu. Denselben noch einmal: Reaktion weg.
+  $('#saved-list').addEventListener('click', (e) => {
+    const chat = find(openId);
+    if (!canWrite(chat)) return;
+    const opener = e.target.closest('[data-react-to]');
+    const choice = e.target.closest('[data-react]');
+    if (opener) {
+      reactTo = reactTo === opener.dataset.reactTo ? null : opener.dataset.reactTo;
+      renderChat(chat);
+      $('.react-row', $('#saved-list'))?.scrollIntoView({ block: 'nearest' });
+    } else if (choice) {
+      const m = chat.messages.find((x) => x.id === reactTo);
+      reactTo = null;
+      if (!m) return;
+      m.mine = m.mine === choice.dataset.react ? '' : choice.dataset.react;
+      const react = { id: newId(), to: m.id, e: m.mine };
+      chat.reacts = [...(chat.reacts || []).filter((r) => r.to !== m.id), react];
+      save();
+      transmitReact(chat, react);
+    }
+  });
+
+  const transmitReact = (chat, { id, to, e }) => send({ type: 'chat:send', chat: chat.id, id, react: { to, e } });
 
   function showRecorder(on) {
     $('#saved-recorder').hidden = !on;
@@ -294,6 +334,13 @@ export function setupChats({ send, pickGif, onReport }) {
           if (!chat) return void clips.del(chatClip(msg.chat, msg.id)).catch(() => {});
         }
         send({ type: 'chat:got', chat: chat.id, id: msg.id });
+        if (msg.react) {
+          const m = chat.messages.find((x) => x.id === msg.react.to);
+          if (!m || (m.theirs || '') === msg.react.e) return;
+          m.theirs = msg.react.e;
+          if (m.theirs && !visible(chat.id)) toast(`${chat.name} reagiert mit ${m.theirs}`);
+          break;
+        }
         if (chat.messages.some((m) => m.id === msg.id)) return; // schon da, nur die Quittung ging verloren
         chat.active = true;
         push(chat, { id: msg.id, me: false, text: msg.text, ...(msg.gif && { gif: msg.gif }), ...(msg.audio && { audio: { secs: msg.audio.secs } }), at: msg.at });
@@ -304,6 +351,10 @@ export function setupChats({ send, pickGif, onReport }) {
         }
         break;
       case 'chat:delivered': {
+        if (chat.reacts?.some((r) => r.id === msg.id)) {
+          chat.reacts = chat.reacts.filter((r) => r.id !== msg.id);
+          break;
+        }
         const m = chat.messages.find((x) => x.id === msg.id);
         if (!m || m.sent) return;
         m.sent = true;
@@ -340,6 +391,7 @@ export function setupChats({ send, pickGif, onReport }) {
       for (const c of list) {
         if (c.ended) continue;
         for (const m of c.messages) if (m.me && !m.sent) await transmit(c, m);
+        for (const r of c.reacts || []) transmitReact(c, r);
       }
     },
     /** person: { call, name, age, ref }, log: Chat aus dem Gespräch */
@@ -354,7 +406,7 @@ export function setupChats({ send, pickGif, onReport }) {
         ended: false,
         unread: 0,
         at: Date.now(),
-        messages: log.map((m) => ({ ...m, id: newId(), sent: true })),
+        messages: log.map((m) => ({ ...m, id: m.id || newId(), sent: true })),
       });
       save();
     },

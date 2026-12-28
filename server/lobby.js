@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const { createGame, GAME_NAMES } = require('./games');
 const { Moderation, deviceKey, hash } = require('./moderation');
 const { Contacts } = require('./contacts');
-const { cleanAudio, cleanGif } = require('./media');
+const { cleanAudio, cleanGif, REACTIONS } = require('./media');
 const { Gifs } = require('./gifs');
 
 const GENDERS = ['w', 'm', 'd'];
@@ -145,7 +145,8 @@ class Lobby {
       case 'chat': return this.chat(client, msg);
       case 'clip:put': return this.putClip(client, msg);
       case 'clip:get': return this.getClip(client, msg.id);
-      case 'gif:search': return this.searchGifs(client, msg.q);
+      case 'gif:search': return this.searchGifs(client, msg.q, msg.kind);
+      case 'react': return this.react(client, msg.e);
       case 'game:start': return this.startGame(client, msg.game);
       case 'game:action': return this.gameAction(client, msg.action);
       case 'game:quit': return this.quitGame(client);
@@ -334,22 +335,35 @@ class Lobby {
     partner.send({ type: 'signal', data });
   }
 
-  chat(client, { text, gif }) {
+  // Smiley, der im Gespräch über die Karte fliegt
+  react(client, e) {
+    const partner = this.partnerOf(client);
+    if (partner && REACTIONS.includes(e)) partner.send({ type: 'react', e });
+  }
+
+  // Mit der ID passen Reaktionen auch dann zur Nachricht, wenn der Chat später gespeichert wird.
+  chat(client, { text, gif, id }) {
     const partner = this.partnerOf(client);
     const content = this.content({ text, gif });
     if (!partner || !content) return;
-    partner.send({ type: 'chat', ...content });
+    partner.send({ type: 'chat', ...content, ...(typeof id === 'string' && CLIP_ID.test(id) && { id }) });
   }
 
-  // Text, GIF oder Sprachnachricht. Ältere Apps zeigen bei den letzten beiden nur den Text.
-  content({ text, gif, audio }) {
+  // Text, GIF, Sticker, Sprachnachricht oder Reaktion auf eine Nachricht. Ältere Apps zeigen
+  // davon nur den Text.
+  content({ text, gif, audio, react }) {
+    if (react) {
+      const { to, e } = react;
+      if (typeof to !== 'string' || !CLIP_ID.test(to) || !(e === '' || REACTIONS.includes(e))) return null;
+      return { text: e ? `Reagiert mit ${e}` : 'Reaktion entfernt', react: { to, e } };
+    }
     if (audio) {
       const clip = cleanAudio(audio);
       return clip && this.hasRoomFor(clip) ? { text: '🎤 Sprachnachricht', audio: clip } : null;
     }
     if (gif) {
       const clean = cleanGif(gif);
-      return clean && { text: 'GIF', gif: clean };
+      return clean && { text: clean.st || clean.sticker ? 'Sticker' : 'GIF', gif: clean };
     }
     const clean = cleanText(text, MAX_CHAT);
     return clean ? { text: clean } : null;
@@ -383,16 +397,17 @@ class Lobby {
 
   // ---------- GIFs ----------
 
-  async searchGifs(client, raw) {
+  async searchGifs(client, raw, rawKind) {
+    const kind = rawKind === 'stickers' ? 'stickers' : 'gifs';
     const q = cleanText(raw, 50);
-    const reply = (more) => client.send({ type: 'gif:results', q, ...more });
+    const reply = (more) => client.send({ type: 'gif:results', kind, q, ...more });
     if (!this.gifs.enabled) return reply({ enabled: false, items: [] });
     const now = Date.now();
     client.gifSearches = client.gifSearches.filter((at) => now - at < GIF_WINDOW_MS);
     if (client.gifSearches.length >= GIF_SEARCHES) return reply({ enabled: true, items: null });
     client.gifSearches.push(now);
     try {
-      return reply({ enabled: true, items: await this.gifs.search(q) });
+      return reply({ enabled: true, items: await this.gifs.search(q, kind) });
     } catch (err) {
       console.error('[GIFs]', err.name === 'TimeoutError' ? 'KLIPY antwortet nicht' : err.message);
       return reply({ enabled: true, items: null });

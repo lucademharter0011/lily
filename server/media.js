@@ -33,14 +33,18 @@ function gifUrl(value) {
   return ok ? url.href : null;
 }
 
-/** { b: 'herz' } (eingebaute Reaktion), { url, w, h } (KLIPY) oder null */
+/** Eingebaut: { b: 'herz' } (GIF), { st: 'kuss' } (Sticker). KLIPY: { url, w, h, sticker? }. Sonst null. */
 function cleanGif(raw) {
   if (!raw || typeof raw !== 'object') return null;
   if (typeof raw.b === 'string' && /^[a-z]{2,20}$/.test(raw.b)) return { b: raw.b };
+  if (typeof raw.st === 'string' && /^[a-z]{2,20}$/.test(raw.st)) return { st: raw.st };
   const url = gifUrl(raw.url);
   const [w, h] = [Number(raw.w), Number(raw.h)];
   if (!url || ![w, h].every((n) => Number.isInteger(n) && n >= 1 && n <= 4000)) return null;
-  return { url, w, h };
+  return { url, w, h, ...(raw.sticker === true && { sticker: true }) };
 }
 
-module.exports = { cleanAudio, cleanGif };
+// Gleiche Liste wie in public/js/reactions.js
+const REACTIONS = ['❤️', '😂', '😍', '😘', '😮', '🔥', '👏', '😢'];
+
+module.exports = { cleanAudio, cleanGif, REACTIONS };

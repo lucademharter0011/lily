@@ -273,7 +273,9 @@ public/
   js/chats.js       Gespeicherte Chats mit Text, GIFs und Sprachnachrichten
   js/voice.js       Aufnehmen und Abspielen
   js/clips.js       Speicher für Aufnahmen (IndexedDB)
-  js/gifs.js        GIF-Auswahl und eingebaute Reaktionen
+  js/gifs.js        Auswahl für Sticker und GIFs, eingebaute GIFs
+  js/stickers.js    Eigene Sticker (SVG)
+  js/reactions.js   Schnelle Smileys
 test/               Tests für Matching, Spiele und Server (node:test)
 ```
 

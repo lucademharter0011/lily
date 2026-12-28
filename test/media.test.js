@@ -135,7 +135,7 @@ test('GIF-Suche: ohne Schlüssel aus, mit Schlüssel gefiltert und zwischengespe
   const off = new Lobby();
   const x = person(off, 1);
   await off.searchGifs(x.client, 'hallo');
-  assert.deepEqual(x.last('gif:results'), { type: 'gif:results', q: 'hallo', enabled: false, items: [] });
+  assert.deepEqual(x.last('gif:results'), { type: 'gif:results', kind: 'gifs', q: 'hallo', enabled: false, items: [] });
 
   const urls = [];
   const fetch = async (url) => {
@@ -202,4 +202,50 @@ test('Eine volle Aufnahme passt durch die echte Verbindung', async () => {
   a.ws.close();
   b.ws.close();
   await close();
+});
+
+test('Sticker: eingebaut und aus der Suche', async () => {
+  assert.deepEqual(cleanGif({ st: 'kuss', x: 1 }), { st: 'kuss' });
+  assert.equal(cleanGif({ st: '<b>' }), null);
+  assert.deepEqual(cleanGif({ ...gif, sticker: true }), { ...gif, sticker: true });
+  const urls = [];
+  const fetch = async (url) => {
+    urls.push(url);
+    return { ok: true, json: async () => ({ data: { data: [{ file: { sm: { webp: { url: gif.url, width: 220, height: 160 } } } }] } }) };
+  };
+  const lobby = new Lobby({ gifs: new Gifs({ key: 'k', fetch }) });
+  const p = person(lobby, 1);
+  await lobby.searchGifs(p.client, 'hi', 'gifs');
+  await lobby.searchGifs(p.client, 'hi', 'stickers');
+  assert.deepEqual(p.last('gif:results').items, [{ ...gif, sticker: true }]);
+  assert.equal(urls.length, 2, 'getrennt gemerkt');
+  assert.match(urls[1], /\/stickers\/search\?/);
+});
+
+test('Smileys im Gespräch: nur die aus der Liste', () => {
+  const lobby = new Lobby();
+  const [a, b] = [person(lobby, 1), person(lobby, 2)];
+  a.join();
+  b.join();
+  a.send({ type: 'react', e: '🔥' });
+  a.send({ type: 'react', e: '<img>' });
+  assert.deepEqual(b.all('react'), [{ type: 'react', e: '🔥' }]);
+});
+
+test('Reaktion auf eine Nachricht kommt auch später noch an', () => {
+  const lobby = new Lobby();
+  const { a, b, call } = kept(lobby);
+  lobby.disconnect(b.client);
+  a.send({ type: 'chat:send', chat: call, id: 'reaktion-1', react: { to: 'nachricht-1', e: '😂' } });
+  a.send({ type: 'chat:send', chat: call, id: 'reaktion-2', react: { to: 'nachricht-1', e: '' } });
+  a.send({ type: 'chat:send', chat: call, id: 'reaktion-3', react: { to: 'nachricht-1', e: 'böse' } });
+  a.send({ type: 'chat:send', chat: call, id: 'reaktion-4', react: { to: 5, e: '😂' } });
+  const again = person(lobby, 2);
+  again.send({ type: 'identify', device: dev(2), chats: [call] });
+  assert.deepEqual(again.all('chat:msg').map((m) => m.react), [{ to: 'nachricht-1', e: '😂' }, { to: 'nachricht-1', e: '' }]);
+});
+
+test('Browser und Server kennen dieselben Smileys', () => {
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../public/js/reactions.js'), 'utf8');
+  for (const e of require('../server/media').REACTIONS) assert.ok(source.includes(`'${e}'`), e);
 });

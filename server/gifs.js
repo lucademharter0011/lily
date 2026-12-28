@@ -1,6 +1,6 @@
 'use strict';
 
-// GIF-Suche bei KLIPY (https://docs.klipy.com). Der Schlüssel bleibt auf dem Server, und
+// GIF- und Sticker-Suche bei KLIPY (https://docs.klipy.com). Der Schlüssel bleibt auf dem Server, und
 // KLIPY erfährt nicht, wer sucht. Ohne KLIPY_API_KEY gibt es nur die eingebauten Reaktionen.
 
 const { cleanGif } = require('./media');
@@ -10,13 +10,13 @@ const MAX_CACHE = 200;
 const PER_PAGE = 24;
 
 // Klein genug fürs Handy, groß genug für den Chat
-function pickFile(item) {
+function pickFile(item, sticker) {
   const sizes = item && (item.file || item.files);
   if (!sizes) return null;
   for (const size of ['sm', 'md', 'xs', 'hd']) {
     for (const format of ['webp', 'gif']) {
       const f = sizes[size] && sizes[size][format];
-      const gif = f && cleanGif({ url: f.url, w: f.width, h: f.height });
+      const gif = f && cleanGif({ url: f.url, w: f.width, h: f.height, sticker });
       if (gif) return gif;
     }
   }
@@ -26,21 +26,22 @@ function pickFile(item) {
 class Gifs {
   constructor({ key = process.env.KLIPY_API_KEY, fetch = globalThis.fetch, now = Date.now } = {}) {
     Object.assign(this, { key: (key || '').trim(), fetch, now });
-    this.cache = new Map(); // Suchwort -> { at, items }
+    this.cache = new Map(); // Art und Suchwort -> { at, items }
   }
 
   get enabled() {
     return Boolean(this.key);
   }
 
-  /** Leeres Suchwort: was gerade beliebt ist. */
-  async search(q) {
+  /** Leeres Suchwort: was gerade beliebt ist. kind: 'gifs' oder 'stickers' */
+  async search(q, kind = 'gifs') {
     const word = q.toLowerCase();
-    const hit = this.cache.get(word);
+    const cacheKey = `${kind}|${word}`;
+    const hit = this.cache.get(cacheKey);
     if (hit && this.now() - hit.at < CACHE_MS) return hit.items;
     const params = new URLSearchParams({ page: '1', per_page: String(PER_PAGE), locale: 'de_DE', content_filter: 'high', format_filter: 'webp,gif' });
     if (word) params.set('q', word);
-    const url = `https://api.klipy.com/api/v1/${encodeURIComponent(this.key)}/gifs/${word ? 'search' : 'trending'}?${params}`;
+    const url = `https://api.klipy.com/api/v1/${encodeURIComponent(this.key)}/${kind}/${word ? 'search' : 'trending'}?${params}`;
     const res = await this.fetch(url, { signal: AbortSignal.timeout(6000) });
     if (!res.ok) throw new Error(`KLIPY antwortet mit ${res.status}`);
     const body = await res.json();
@@ -48,10 +49,10 @@ class Gifs {
     if (!Array.isArray(list)) throw new Error('KLIPY antwortet in einem unbekannten Format');
     const items = list
       .filter((item) => item && item.type !== 'ad')
-      .map((item) => pickFile(item))
+      .map((item) => pickFile(item, kind === 'stickers'))
       .filter(Boolean);
     if (this.cache.size >= MAX_CACHE) this.cache.delete(this.cache.keys().next().value);
-    this.cache.set(word, { at: this.now(), items });
+    this.cache.set(cacheKey, { at: this.now(), items });
     return items;
   }
 }

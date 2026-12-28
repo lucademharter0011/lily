@@ -5,8 +5,9 @@ import { VoiceVisualizer } from './visualizer.js';
 import { attachSwipe } from './swipe.js';
 import { GamesPanel } from './games.js';
 import { PromptEditor, renderPartnerProfile } from './profile.js';
-import { setupChats } from './chats.js';
-import { setupGifs, gifHtml } from './gifs.js';
+import { setupChats, newId } from './chats.js';
+import { setupGifs, gifHtml, isSticker } from './gifs.js';
+import { setupCallReactions } from './reactions.js';
 import { clips, promptClip } from './clips.js';
 import { setVoiceDemo, setVoiceLoader, cancelRecording, stopVoice } from './voice.js';
 import { deviceId, blockedRefs, hasConsent, setupSafety, showBanned } from './safety.js';
@@ -293,6 +294,9 @@ function handle(msg) {
       if (entry) entry.resolve(msg.clip);
       break;
     }
+    case 'react':
+      if (state.call) reactions.fly(msg.e);
+      break;
     case 'gif:results':
       gifs.onResults(msg);
       break;
@@ -830,6 +834,7 @@ function teardownCall() {
   clearInterval(state.timer);
   games.reset();
   gifs.cancel();
+  reactions.reset();
   stopVoice();
   partnerClips.clear();
   keepScreenOn(false);
@@ -885,6 +890,7 @@ const safety = setupSafety({
   },
 });
 const gifs = setupGifs({ send });
+const reactions = setupCallReactions({ onReact: (e) => Boolean(state.call) && send({ type: 'react', e }) });
 const chats = setupChats({ send, pickGif: () => gifs.pick(), onReport: (person) => safety.openReport(person) });
 
 for (const id of ['#btn-report', '#btn-report-last', '#btn-report-ended', '#btn-report-keep']) {
@@ -959,14 +965,14 @@ function resetChat() {
   el.chatDot.hidden = true;
 }
 
-// content: Text oder { text, gif }
+// content: Text oder { id, text, gif }
 function addChat(content, who) {
-  const { text, gif } = typeof content === 'string' ? { text: content } : content;
+  const { id, text, gif } = typeof content === 'string' ? { text: content } : content;
   const empty = el.chatList.querySelector('.chat-empty');
   if (empty) empty.remove();
-  if (who !== 'sys') state.chatLog.push({ me: who === 'me', text, ...(gif && { gif }), at: Date.now() });
+  if (who !== 'sys') state.chatLog.push({ ...(id && { id }), me: who === 'me', text, ...(gif && { gif }), at: Date.now() });
   const li = document.createElement('li');
-  li.className = gif ? `${who} has-gif` : who;
+  li.className = gif ? `${who} has-gif${isSticker(gif) ? ' has-sticker' : ''}` : who;
   li.innerHTML = gif ? gifHtml(gif) : esc(text);
   el.chatList.append(li);
   el.chatList.scrollTop = el.chatList.scrollHeight;
@@ -977,16 +983,18 @@ el.chatForm.addEventListener('submit', (e) => {
   e.preventDefault();
   const text = el.chatInput.value.trim();
   if (!text || !state.call) return;
-  send({ type: 'chat', text });
-  addChat(text, 'me');
+  const id = newId();
+  send({ type: 'chat', text, id });
+  addChat({ id, text }, 'me');
   el.chatInput.value = '';
 });
 $('#btn-call-gif').addEventListener('click', async () => {
   const { call } = state;
   const gif = await gifs.pick();
   if (!gif || !call || state.call !== call) return;
-  send({ type: 'chat', gif });
-  addChat({ text: '', gif }, 'me');
+  const id = newId();
+  send({ type: 'chat', gif, id });
+  addChat({ id, text: '', gif }, 'me');
 });
 
 // Autoplay-Sperre lösen, falls der Browser den Ton blockiert hat
