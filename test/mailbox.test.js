@@ -13,6 +13,8 @@ const CHAT = 'chat-0000-0001';
 const dev = (n) => `geraet-${String(n).padStart(12, '0')}`;
 const audio = { mime: 'audio/webm', secs: 3, data: Buffer.alloc(3000, 7).toString('base64') };
 
+const filesWith = (dir, text) => fs.readdirSync(dir).filter((f) => fs.readFileSync(path.join(dir, f)).includes(text));
+
 // restart() ist ein harter Absturz: Der alte Server darf nichts mehr sichern.
 function setup(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lily-'));
@@ -81,8 +83,22 @@ test('Ist alles zugestellt, steht nichts mehr auf der Festplatte', (t) => {
   assert.equal(s.rows('messages'), 1);
   b.send({ type: 'chat:got', chat: CHAT, id: 'nachricht1' });
   assert.equal(s.rows('chats') + s.rows('messages'), 0);
-  s.box().close();
-  assert.ok(!fs.readFileSync(path.join(s.dir, 'chats.db')).includes('geheimer'), 'auch nicht als Rest in der Datei');
+  // Im laufenden Betrieb nachsehen: Beim Schließen räumt SQLite Zwischendateien ohnehin weg.
+  assert.deepEqual(filesWith(s.dir, 'geheimer'), [], 'auch nicht als Rest in einer Datei');
+});
+
+test('Eine Datei aus der ersten Fassung (mit WAL) wird übernommen und aufgeräumt', (t) => {
+  const s = setup(t);
+  s.box().db.exec('PRAGMA journal_mode = WAL');
+  const a = s.person(1);
+  const b = s.person(2);
+  a.send({ type: 'chat:send', chat: CHAT, id: 'nachricht1', text: 'Streng-geheimer-Text' });
+  b.send({ type: 'chat:got', chat: CHAT, id: 'nachricht1' });
+  a.send({ type: 'chat:send', chat: CHAT, id: 'nachricht2', text: 'wartet noch' });
+  assert.deepEqual(filesWith(s.dir, 'geheimer'), ['chats.db-wal']);
+  s.restart();
+  assert.deepEqual(filesWith(s.dir, 'geheimer'), []);
+  assert.equal(s.person(2).all('chat:msg')[0].text, 'wartet noch');
 });
 
 test('Dritte kommen auch nach einem Neustart nicht an wartende Nachrichten', (t) => {

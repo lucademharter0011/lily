@@ -24,9 +24,10 @@ class Mailbox {
 
   prepare() {
     this.db.exec(`
-      PRAGMA journal_mode = WAL;
-      PRAGMA synchronous = NORMAL;
-      PRAGMA secure_delete = ON; -- Zugestelltes wirklich überschreiben
+      -- Zugestelltes soll sofort weg sein: überschreiben statt nur freigeben, und kein WAL,
+      -- denn darin blieben gelöschte Nachrichten noch lange stehen.
+      PRAGMA journal_mode = TRUNCATE;
+      PRAGMA secure_delete = ON;
       PRAGMA foreign_keys = ON;
       CREATE TABLE IF NOT EXISTS chats (
         id TEXT PRIMARY KEY, members TEXT NOT NULL, gone_by TEXT, at INTEGER NOT NULL
