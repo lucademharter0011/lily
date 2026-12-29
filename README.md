@@ -279,6 +279,7 @@ android/            Android-App (Capacitor), Icon und Berechtigungen
     CallService*.java       hält Gespräche im Hintergrund am Leben
     LocalNetworkPlugin.java Erlaubnis fürs lokale Netz (Android 17+)
     AudioRoutePlugin.java   Erlaubnis fürs Bluetooth-Headset (Android 12+)
+    SignInPlugin.java       Anmeldung mit Google und SMS-Code
     AppSettingsPlugin.java  Android-Einstellungen von lily, Kennung fürs Blockieren
   app/src/release/          Unterschiede der Store-Fassung
 store/              Texte, Bilder und Anleitung für den Play Store

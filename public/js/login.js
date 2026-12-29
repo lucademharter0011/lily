@@ -7,7 +7,7 @@
 
 import { $, toast } from './ui.js';
 import { readPhone } from './phone.js';
-import { isNativeApp } from './native.js';
+import { isNativeApp, nativePlugin } from './native.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.1';
 // Kein Geheimnis: Diese Angaben sagen nur, zu welchem Firebase-Projekt lily gehört.
@@ -31,6 +31,8 @@ const ERRORS = {
   'auth/quota-exceeded': 'Heute können wir keine SMS mehr schicken. Versuch es bitte morgen noch einmal.',
   'auth/billing-not-enabled': 'SMS gehen gerade nicht. Versuch es bitte später noch einmal.',
   'auth/invalid-verification-code': 'Der Code stimmt nicht. Schau bitte noch einmal in die SMS.',
+  'lily/no-google': 'Auf diesem Handy ist kein Google-Konto angemeldet. Nimm deine Handynummer oder füge in den Android-Einstellungen ein Konto hinzu.',
+  'auth/session-expired': 'Der Code ist abgelaufen. Lass dir einen neuen schicken.',
   'lily/taken': 'Damit gibt es schon ein anderes lily-Konto. Melde dich dort an und lösche es, wenn du es nicht mehr brauchst.',
   'auth/code-expired': 'Der Code ist abgelaufen. Lass dir einen neuen schicken.',
 };
@@ -42,6 +44,10 @@ const TEXTS = {
   'change-phone': ['Nummer ändern', 'Gib deine neue Handynummer ein. Mit der alten kommst du danach nicht mehr in dieses Konto.', 'Nummer ändern'],
   'change-google': ['E-Mail ändern', 'Deine E-Mail-Adresse kommt von deinem Google-Konto. Wähle das Google-Konto aus, mit dem du dich künftig anmelden willst. Ein bisher verbundenes gilt dann nicht mehr.', ''],
 };
+
+// In der App erledigt das Android (SignInPlugin.java), weil Google die Anmeldung im
+// eingebauten Browser nicht erlaubt. Beide Wege liefern { token, phone, email }.
+const native = nativePlugin('SignIn');
 
 let sdk = null;
 function loadSdk() {
@@ -57,6 +63,50 @@ function loadSdk() {
   sdk.catch(() => { sdk = null; });
   return sdk;
 }
+
+async function proof({ user }) {
+  try {
+    return { token: await user.getIdToken(), phone: user.phoneNumber, email: user.email };
+  } finally {
+    user.delete().catch(() => {}); // wird nicht mehr gebraucht
+  }
+}
+
+const web = {
+  prepare: loadSdk,
+  async google(choose) {
+    const { fire, auth } = await loadSdk();
+    const provider = new fire.GoogleAuthProvider();
+    if (choose) provider.setCustomParameters({ prompt: 'select_account' });
+    return proof(await fire.signInWithPopup(auth, provider));
+  },
+  /** Verschickt die SMS und gibt zurück, womit man den Code prüft */
+  async sendCode(phone) {
+    const { fire, auth } = await loadSdk();
+    // Google prüft unsichtbar, ob hier ein Mensch sitzt. Jede Prüfung braucht ein frisches Element.
+    const spot = document.createElement('div');
+    $('#login-captcha').replaceChildren(spot);
+    const verifier = new fire.RecaptchaVerifier(auth, spot, { size: 'invisible' });
+    try {
+      const sent = await fire.signInWithPhoneNumber(auth, phone, verifier);
+      return { confirm: async (code) => proof(await sent.confirm(code)) };
+    } finally {
+      verifier.clear();
+    }
+  },
+};
+
+const app = {
+  prepare: async () => {},
+  google: () => native.google(),
+  async sendCode(phone) {
+    const known = await native.sendCode({ phone });
+    // Manchmal erkennt Google die Nummer im Handy, dann braucht es keinen Code.
+    return known?.token ? { known } : { confirm: (code) => native.confirmCode({ code }) };
+  },
+};
+
+const firebase = isNativeApp ? app : web;
 
 /**
  * send(msg) -> true, wenn die Nachricht rausging
@@ -181,11 +231,10 @@ export function setupLogin({ send, onChange }) {
     }
   }
 
-  async function signedIn({ user }, current) {
+  async function signedIn({ token, phone: number, email }, current) {
+    if (!current()) return;
     try {
-      const token = await user.getIdToken();
-      if (!current()) return;
-      fresh = user.phoneNumber ? ['phone', user.phoneNumber] : ['google', user.email];
+      fresh = number ? ['phone', number] : ['google', email];
       if (change) {
         await exchange('account:change', token);
       } else if (needPhone) {
@@ -202,16 +251,11 @@ export function setupLogin({ send, onChange }) {
     } catch (err) {
       fresh = null;
       throw err;
-    } finally {
-      user.delete().catch(() => {}); // wird nicht mehr gebraucht
     }
   }
 
   google.addEventListener('click', () => run(async (current) => {
-    const { fire, auth } = await loadSdk();
-    const provider = new fire.GoogleAuthProvider();
-    if (change) provider.setCustomParameters({ prompt: 'select_account' });
-    await signedIn(await fire.signInWithPopup(auth, provider), current);
+    await signedIn(await firebase.google(Boolean(change)), current);
   }));
 
   phoneForm.addEventListener('submit', (e) => {
@@ -222,18 +266,9 @@ export function setupLogin({ send, onChange }) {
       return;
     }
     run(async (current) => {
-      const { fire, auth } = await loadSdk();
-      // Google prüft unsichtbar, ob hier ein Mensch sitzt. Jede Prüfung braucht ein frisches Element.
-      const spot = document.createElement('div');
-      $('#login-captcha').replaceChildren(spot);
-      const verifier = new fire.RecaptchaVerifier(auth, spot, { size: 'invisible' });
-      let sent;
-      try {
-        sent = await fire.signInWithPhoneNumber(auth, phone, verifier);
-      } finally {
-        verifier.clear();
-      }
+      const sent = await firebase.sendCode(phone);
       if (!current()) return;
+      if (sent.known) return void await signedIn(sent.known, current);
       sms = sent;
       step('code');
       $('#login-code-text').textContent = `Wir haben dir eine SMS an ${phone} geschickt.`;
@@ -264,7 +299,7 @@ export function setupLogin({ send, onChange }) {
     step('start');
     box.hidden = false;
     // Vorher laden: Kommt das Google-Fenster erst spät nach dem Tippen, blockieren es manche Browser.
-    run(loadSdk);
+    run(firebase.prepare);
     return new Promise((resolve) => { done = resolve; });
   }
 
@@ -323,11 +358,6 @@ export function setupLogin({ send, onChange }) {
     /** true, sobald man angemeldet ist oder es keine Anmeldung braucht */
     ensure() {
       if (!required || (session() && !needPhone)) return Promise.resolve(true);
-      if (isNativeApp) {
-        // Google lässt sich in einer App nicht im eingebauten Browser anmelden.
-        toast('Die Anmeldung kommt in der App mit dem nächsten Update. Bis dahin geht lily im Browser.', 6000);
-        return Promise.resolve(false);
-      }
       return open();
     },
     cancel: () => finish(false),

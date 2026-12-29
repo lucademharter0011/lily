@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kein Geheimnis: Diese Angaben sagen nur, zu welchem Firebase-Projekt lily gehört.
+     Wer sie benutzen darf, prüft Google am Paketnamen und an der Signatur der App. -->
+<resources>
+    <string name="firebase_project" translatable="false">lily-dating</string>
+    <string name="firebase_app" translatable="false">1:754357746649:android:2e2052487e8b4a9f40b7c8</string>
+    <string name="firebase_key" translatable="false">AIzaSyA37u1xzEOwLKYRPWYYqe75r9NunHRC2Mo</string>
+    <!-- Der Web-Client: Für ihn stellt Google den Ausweis aus, auch in der App. -->
+    <string name="google_client" translatable="false">754357746649-404iq5bdcp4vrgm8bki4djdnf8d5307c.apps.googleusercontent.com</string>
+</resources>

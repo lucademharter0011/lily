@@ -53,6 +53,11 @@ Google verlangt, dass jemand Meldungen bearbeitet.
 2. **Testen und veröffentlichen → Geschlossener Test → Neuen Release erstellen**.
 3. „Play App-Signatur“ annehmen und `lily.aab` hochladen.
 
+4. **Wichtig, sonst geht die Anmeldung nicht:** Google signiert die App neu. Öffne in der Play
+   Console die Seite „App-Signatur“ und kopiere vom **App-Signaturschlüssel** SHA-1 und SHA-256.
+   Beide in Firebase eintragen: Projekteinstellungen → Allgemein → „lily Android“ →
+   „Fingerabdruck hinzufügen“.
+
 Wer die alte Testversion auf dem Handy hat, muss sie vorher deinstallieren.
 
 ## 4. Fragen beantworten (App-Inhalte)
@@ -72,12 +77,18 @@ Wer die alte Testversion auf dem Handy hat, muss sie vorher deinstallieren.
 **App-Zugriff (für die Prüfer bei Google):**
 
 ```
-No login is needed. lily connects two people who are online at the same time.
+Login: enter the phone number NUMMER and tap "Code per SMS schicken". No SMS is sent. The code is always CODE.
+lily connects two people who are online at the same time.
 To test a call, open https://lily-dating.onrender.com in a desktop browser as the second person:
 accept the terms, enter a first name, an age of 18 or more, choose "Divers" and "Alle", type "Wien" into the location field and pick it from the list, then press the pink button and allow the microphone.
+On the second device log in with the phone number NUMMER2, code CODE2.
 Do the same in the app. Both are connected within seconds.
 Swipe right on both sides to turn on the cameras. The flag icon opens "report" and "block".
 ```
+
+Die Prüfer brauchen dafür zwei Testnummern: in Firebase unter **Authentication → Anmeldemethode →
+Telefon → Telefonnummern zum Testen** zwei erfundene Nummern mit je einem Code eintragen und oben
+statt NUMMER und CODE einsetzen. Nummern und Codes gehören nicht ins öffentliche Repo.
 
 **Vordergrunddienst „Mikrofon“:** Anwendungsfall „Audiozugriff im Hintergrund“. Lade
 `video-mikrofon-dienst.mp4` bei YouTube als **nicht gelistet** hoch und trage den Link ein.
@@ -91,7 +102,7 @@ lily is a voice call app. When the user starts a call and then switches to anoth
 - Erhebt die App Daten? **Ja.** Verschlüsselt übertragen? **Ja.** Kann man die Löschung
   verlangen? **Ja**, Link: `https://lily-dating.onrender.com/datenschutz#loeschen`
 - Weitergabe an Dritte? **Nein.** (Google prüft die Anmeldung als Dienstleister.) Konto in der App? **Ja**,
-  mit Google oder Telefonnummer. Löschen: in der App unter Profil → „Meine Daten löschen“, Link wie oben
+  mit Telefonnummer, auf Wunsch zusätzlich mit Google. Löschen: in der App unter Profil → „Meine Daten löschen“, Link wie oben
 
 | Datentyp | Nur kurz verarbeitet? | Nötig? | Zweck |
 | --- | --- | --- | --- |
@@ -101,7 +112,7 @@ lily is a voice call app. When the user starts a call and then switches to anoth
 | Andere personenbezogene Daten (Alter, Geschlecht) | Nein (Alter steht in Meldungen) | Ja | App-Funktion, Sicherheit |
 | Sprachaufnahmen (Prompts, Sprachnachrichten) | Nein (bis zur Zustellung gespeichert) | Nein | App-Funktion |
 | Fotos (eigene Sticker) | Nein (bis zur Zustellung gespeichert) | Nein | App-Funktion |
-| Telefonnummer (Anmeldung per SMS oder im Chat geschickt) | Nein | Nein | App-Funktion, Kontoverwaltung, Betrugsprävention |
+| Telefonnummer (Anmeldung per SMS oder im Chat geschickt) | Nein | Ja | App-Funktion, Kontoverwaltung, Betrugsprävention |
 | E-Mail-Adresse, Name, Nutzer-ID (Anmeldung mit Google) | Nein (nur ein Prüfwert der ID bleibt) | Nein | Kontoverwaltung |
 | Andere In-App-Nachrichten (Chat) | Nein (bis zur Zustellung gespeichert) | Nein | App-Funktion |
 | Andere von Nutzern erstellte Inhalte (Profiltexte, Meldungen) | Nein | Nein | App-Funktion, Sicherheit |

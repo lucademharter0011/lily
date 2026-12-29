@@ -19,3 +19,7 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Die Kontoauswahl von Google findet ihre Klassen erst zur Laufzeit.
+-if class androidx.credentials.CredentialManager
+-keep class androidx.credentials.playservices.** { *; }
