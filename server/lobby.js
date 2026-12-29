@@ -125,7 +125,7 @@ class Lobby {
       },
     };
     this.clients.set(client.id, client);
-    client.send({ type: 'hello', online: this.onlineCount(), ...(this.giphyKey && { giphy: this.giphyKey }), ...(this.login && { login: true }) });
+    client.send({ type: 'hello', online: this.onlineCount(), ...(this.giphyKey && { giphy: this.giphyKey }), ...(this.login && { login: true }), ...(this.billing && { abo: true }) });
     return client;
   }
 

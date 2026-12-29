@@ -264,6 +264,7 @@ function handle(msg) {
       el.online.textContent = msg.online;
       gifs.setKey(msg.giphy);
       login.setRequired(msg.login);
+      for (const a of $$('[data-abo]')) a.hidden = !msg.abo;
       checkConnection();
       break;
     case 'session':

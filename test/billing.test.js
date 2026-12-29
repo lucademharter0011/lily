@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { Lobby } = require('../server/lobby');
 const { openAccounts } = require('../server/accounts');
+const { confirmPurchase } = require('../server/contract');
 const { Billing, FREE_SWIPES } = require('../server/billing');
 const { createServer } = require('../server');
 const { fakeStripe, sign } = require('./helpers/stripe');
@@ -20,7 +21,10 @@ function setup(t) {
   const accounts = openAccounts(null, { now });
   t.after(() => accounts.close());
   const stripe = fakeStripe({ now });
-  const billing = new Billing({ key: 'sk', webhookSecret: 'wh', price: 'price_1', url: 'https://lily.test', accounts, fetch: stripe.fetch, now });
+  const mails = [];
+  const mail = { down: false, async send(m) { if (mail.down) throw new Error('E-Mail weg'); mails.push(m); } };
+  const confirm = confirmPurchase({ CONTACT_EMAIL: 'hallo@example.org' }, { mail, url: 'https://lily.test' });
+  const billing = new Billing({ confirm, key: 'sk', webhookSecret: 'wh', price: 'price_1', url: 'https://lily.test', accounts, fetch: stripe.fetch, now });
   const lobby = new Lobby({ skipCooldownMs: -1, billing, login: { accounts, tokens: { verify: async (id) => ({ provider: 'phone', id }) } } });
   let n = 0;
   const person = async (id) => {
@@ -33,7 +37,7 @@ function setup(t) {
     return { client, sent, send, last, count: (type) => sent.filter((m) => m.type === type).length, join: () => send({ type: 'join', profile }) };
   };
   const event = (sub, type = 'customer.subscription.updated') => billing.webhook({ type, data: { object: { id: sub.id } } });
-  return { clock, accounts, stripe, billing, lobby, person, event };
+  return { mails, mail, clock, accounts, stripe, billing, lobby, person, event };
 }
 
 // Beide suchen, wischen weiter und treffen sich gleich wieder.
@@ -88,6 +92,7 @@ test('Abo: abschließen, unbegrenzt swipen, kündigen, auslaufen', async (t) => 
   assert.equal(call.params['line_items[0][price]'], 'price_1');
   assert.equal(call.params['subscription_data[metadata][account]'], account);
   assert.equal(call.params['managed_payments[enabled]'], 'false');
+  assert.match(call.params['custom_text[submit][message]'], /4,99 € im Monat.*lily\.test\/agb.*lily\.test\/widerruf/);
   assert.equal(call.headers.Authorization, 'Bearer sk');
 
   const sub = stripe.subscribe(account, 'cus_1');
@@ -109,6 +114,23 @@ test('Abo: abschließen, unbegrenzt swipen, kündigen, auslaufen', async (t) => 
   await event(sub, 'customer.subscription.deleted');
   assert.equal(a.last('plan').plus, false);
   assert.equal(accounts.plan(account).until, 0);
+});
+
+test('Nach dem Kauf kommt der Vertrag per E-Mail, fällt der Versand aus, später', async (t) => {
+  const { person, stripe, billing, mails, mail, event } = setup(t);
+  const { account } = (await person('a')).client;
+  const sub = stripe.subscribe(account, 'cus_1');
+  const bought = () => billing.webhook({ type: 'checkout.session.completed', data: { object: { subscription: sub.id, customer_details: { email: 'mira@example.org' } } } });
+  mail.down = true;
+  await assert.rejects(bought(), /E-Mail weg/, 'dann schickt Stripe die Nachricht noch einmal');
+  assert.equal(billing.status(account).plus, true, 'das Abo gilt trotzdem schon');
+  mail.down = false;
+  await bought();
+  await event(sub);
+  assert.equal(mails.length, 1, 'nur zum Kauf, nicht bei jeder Änderung');
+  assert.equal(mails[0].to, 'mira@example.org');
+  assert.match(mails[0].html, /4,99 €[\s\S]*Widerrufsbelehrung[\s\S]*AGB für das Abo/);
+  assert.doesNotMatch(mails[0].html, /href="\/|\{\{/, 'Links müssen auch in der E-Mail gehen');
 });
 
 test('Ohne Nachricht von Stripe endet das Abo nach kurzer Schonfrist', async (t) => {
@@ -181,7 +203,7 @@ test('Nachrichten von Stripe zählen nur mit echter, frischer Unterschrift', asy
   const stripe = fakeStripe();
   const env = { FIREBASE_PROJECT_ID: 'lily-test', STRIPE_SECRET_KEY: 'sk', STRIPE_WEBHOOK_SECRET: 'wh', STRIPE_PRICE_ID: 'price_1' };
   const start = async (e) => {
-    const { server, close } = createServer({ env: e, stripe: { fetch: stripe.fetch } });
+    const { server, close } = createServer({ env: e, mail: { operator: 'hallo@example.org', send: async () => {} }, stripe: { fetch: stripe.fetch } });
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     t.after(close);

@@ -31,7 +31,10 @@ const env = {
 const { createServer } = require('../server');
 const { openBilling } = require('../server/billing');
 
-if (!openBilling(env, { accounts: null })) {
+// Statt E-Mails zu verschicken, steht hier nur, was rausgegangen wäre.
+const mail = { operator: 'betreiber@example.org', send: async ({ to, subject }) => console.log(`E-Mail an ${to}: ${subject}`) };
+
+if (!openBilling(env, { accounts: null }, { mail })) {
   console.error('In .env fehlt STRIPE_PRICE_ID (price_…).');
   process.exit(1);
 }
@@ -70,7 +73,7 @@ async function loop() {
   setTimeout(loop, 2000);
 }
 
-createServer({ env }).server.listen(port, () => {
+createServer({ env, mail }).server.listen(port, () => {
   console.log(`Abo-Test läuft auf http://localhost:${port}`);
   loop();
 });

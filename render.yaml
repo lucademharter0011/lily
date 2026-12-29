@@ -24,13 +24,16 @@ services:
       # lily ohne Anmeldung. Die übrigen (öffentlichen) Angaben stehen in public/js/login.js.
       - key: FIREBASE_PROJECT_ID
         value: lily-dating
-      # Abo über Stripe. Erst wenn alle drei eingetragen sind, gibt es das Swipe-Limit und das Abo.
+      # Abo über Stripe. Erst wenn alle drei und BREVO_API_KEY eingetragen sind, gibt es das Swipe-Limit und das Abo.
       # Nur bei Render eintragen, nie hier! Anleitung: README.md, Abschnitt „Abo mit Stripe“.
       - key: STRIPE_SECRET_KEY
         sync: false
       - key: STRIPE_WEBHOOK_SECRET
         sync: false
       - key: STRIPE_PRICE_ID
+        sync: false
+      # E-Mails zum Abo (Vertrag, Widerruf, Kündigung) über https://www.brevo.com. Absender ist CONTACT_EMAIL.
+      - key: BREVO_API_KEY
         sync: false
       # Gespräche nur über TURN, damit Fremde keine IP-Adressen voneinander sehen.
       - key: RELAY_ONLY
@@ -47,6 +50,9 @@ services:
       - key: OPERATOR_ADDRESS
         sync: false
       - key: CONTACT_EMAIL
+        sync: false
+      # Fürs Abo: Die Widerrufsbelehrung soll auch eine Telefonnummer nennen.
+      - key: OPERATOR_PHONE
         sync: false
       # GIFs von GIPHY. Kostenloser Schlüssel (Typ „API“) von https://developers.giphy.com/dashboard/.
       # Er geht an die Geräte, so verlangt es GIPHY. Ohne ihn gibt es nur die eingebauten GIFs.

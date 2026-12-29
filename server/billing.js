@@ -5,6 +5,8 @@
 
 const crypto = require('crypto');
 
+const { confirmPurchase } = require('./contract');
+
 const API = 'https://api.stripe.com/v1';
 const API_VERSION = '2025-03-31.basil'; // fest, damit neue Fassungen von Stripe nichts ändern
 const FREE_SWIPES = 20;
@@ -26,8 +28,8 @@ function formBody(value, prefix = '', out = new URLSearchParams()) {
 }
 
 class Billing {
-  constructor({ key, webhookSecret, price, url, accounts, fetch: call = fetch, now = Date.now }) {
-    Object.assign(this, { key, webhookSecret, price, url, accounts, call, now });
+  constructor({ key, webhookSecret, price, url, accounts, confirm = async () => {}, fetch: call = fetch, now = Date.now }) {
+    Object.assign(this, { key, webhookSecret, price, url, accounts, confirm, call, now });
     this.onChange = () => {}; // (Konto) – Abo begonnen, verlängert oder beendet
   }
 
@@ -104,6 +106,11 @@ class Billing {
       // Sonst verkauft bei neuen Konten Stripe selbst, mit eigenen Gebühren und Bedingungen.
       managed_payments: { enabled: false },
       locale: 'de',
+      custom_text: {
+        submit: {
+          message: `4,99 € im Monat. Das Abo verlängert sich jeden Monat, bis du kündigst. Kündigen kannst du jederzeit zum Ende des bezahlten Monats. Es gelten die [AGB](${this.url}/agb). Du kannst 14 Tage lang widerrufen: [Widerrufsbelehrung](${this.url}/widerruf).`,
+        },
+      },
       success_url: `${this.url}/?abo=ok`,
       cancel_url: `${this.url}/`,
     });
@@ -153,7 +160,13 @@ class Billing {
       : type.startsWith('customer.subscription.') ? object.id : null;
     if (typeof id !== 'string') return;
     const subscription = await this.stripe('GET', `subscriptions/${encodeURIComponent(id)}`);
-    if (this.store(subscription) || !OPEN.includes(subscription.status)) return;
+    if (this.store(subscription)) {
+      // Geht die E-Mail schief, meldet sich Stripe später noch einmal mit derselben Nachricht.
+      const email = object.customer_details?.email;
+      if (type === 'checkout.session.completed' && subscription.metadata?.account && email) await this.confirm({ email, created: this.now() });
+      return;
+    }
+    if (!OPEN.includes(subscription.status)) return;
     await this.cancel(subscription.id); // das Konto gibt es nicht mehr
   }
 
@@ -178,12 +191,15 @@ class Billing {
   }
 }
 
-/** Alle drei Angaben von Stripe und die Anmeldung sind nötig, sonst gibt es weder Limit noch Abo. */
-function openBilling(env, login, options) {
+/**
+ * Alle drei Angaben von Stripe, die Anmeldung und der E-Mail-Versand sind nötig, sonst gibt es
+ * weder Limit noch Abo: Ohne Bestätigung per E-Mail darf man kein Abo verkaufen.
+ */
+function openBilling(env, login, { mail, ...options } = {}) {
   const [key, webhookSecret, price] = ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_PRICE_ID'].map((k) => (env[k] || '').trim());
-  if (!login || !key || !webhookSecret || !price) return null;
+  if (!login || !mail || !key || !webhookSecret || !price) return null;
   const url = (env.PUBLIC_URL || env.RENDER_EXTERNAL_URL || `http://localhost:${env.PORT || 3000}`).replace(/\/+$/, '');
-  return new Billing({ key, webhookSecret, price, url, accounts: login.accounts, ...options });
+  return new Billing({ key, webhookSecret, price, url, accounts: login.accounts, confirm: confirmPurchase(env, { mail, url }), ...options });
 }
 
 module.exports = { Billing, openBilling, FREE_SWIPES };

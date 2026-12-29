@@ -682,6 +682,7 @@ body::before {
 .account-row b { font-weight: 600; overflow-wrap: anywhere; }
 .account-row .btn { flex: none; }
 .plan-offer { display: grid; gap: 6px; padding: 16px; border-radius: 16px; background: var(--surface-2); }
+.plan-offer a { color: inherit; }
 .plan-offer b { font-size: 20px; }
 .plan-offer span { color: var(--muted); font-size: 13px; line-height: 1.45; }
 .login-step { display: grid; gap: 12px; }

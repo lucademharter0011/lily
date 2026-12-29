@@ -1,6 +1,6 @@
 'use strict';
 
-// Rechtsseiten (Datenschutz, Regeln, Kinderschutz, Impressum) und die Seite, auf der
+// Rechtsseiten (Datenschutz, Regeln, Kinderschutz, Impressum und fürs Abo AGB und Widerruf) und die Seite, auf der
 // der Betreiber Meldungen bearbeitet.
 //
 // Name, Anschrift und E-Mail stehen nicht im Code, weil das Repo öffentlich ist. Sie
@@ -17,14 +17,18 @@ const PAGES = {
   kinderschutz: 'Kinderschutz',
   impressum: 'Impressum',
 };
+// Nur, wenn es das Abo gibt
+const ABO_PAGES = { agb: 'AGB', widerruf: 'Widerrufsbelehrung' };
+// Diese Beschriftungen schreibt das Gesetz vor (§ 356a und § 312k BGB).
+const ABO_LINKS = { ...ABO_PAGES, widerrufen: 'Vertrag widerrufen', kuendigen: 'Verträge hier kündigen' };
 const MIN_PASSWORD = 12;
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
 const lines = (value) => esc(value).replace(/\r?\n|\|/g, '<br>');
 
-function layout(title, body, { nav = true } = {}) {
-  const links = Object.entries(PAGES).map(([slug, name]) => `<a href="/${slug}">${name}</a>`).join('');
+function layout(title, body, { nav = true, abo = false } = {}) {
+  const links = Object.entries({ ...PAGES, ...(abo && ABO_LINKS) }).map(([slug, name]) => `<a href="/${slug}">${name}</a>`).join('');
   return `<!DOCTYPE html>
 <html lang="de">
 <head>
@@ -43,20 +47,25 @@ function layout(title, body, { nav = true } = {}) {
 </html>`;
 }
 
-function legalPages(env, { billing = false } = {}) {
-  const router = express.Router();
+function legalText(slug, env, { billing = false } = {}) {
   const missing = '<mark>noch nicht eingetragen</mark>';
   const email = (env.CONTACT_EMAIL || '').trim();
   const values = {
     NAME: env.OPERATOR_NAME ? esc(env.OPERATOR_NAME) : missing,
     ANSCHRIFT: env.OPERATOR_ADDRESS ? lines(env.OPERATOR_ADDRESS) : missing,
+    TELEFON: env.OPERATOR_PHONE ? `<br>Telefon: ${esc(env.OPERATOR_PHONE)}` : '',
     EMAIL: email ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : missing,
   };
-  for (const [slug, title] of Object.entries(PAGES)) {
-    const html = fs.readFileSync(path.join(__dirname, 'pages', `${slug}.html`), 'utf8')
-      .replace(/<!--abo-->([\s\S]*?)<!--\/abo-->/g, billing ? '$1' : '') // nur, wenn es das Abo gibt
-      .replace(/\{\{(\w+)\}\}/g, (_, key) => values[key]);
-    router.get(`/${slug}`, (req, res) => res.send(layout(title, html)));
+  return fs.readFileSync(path.join(__dirname, 'pages', `${slug}.html`), 'utf8')
+    .replace(/<!--abo-->([\s\S]*?)<!--\/abo-->/g, billing ? '$1' : '') // nur, wenn es das Abo gibt
+    .replace(/\{\{(\w+)\}\}/g, (_, key) => values[key]);
+}
+
+function legalPages(env, { billing = false } = {}) {
+  const router = express.Router();
+  for (const [slug, title] of Object.entries({ ...PAGES, ...(billing && ABO_PAGES) })) {
+    const html = legalText(slug, env, { billing });
+    router.get(`/${slug}`, (req, res) => res.send(layout(title, html, { abo: billing })));
   }
   return router;
 }
@@ -153,4 +162,4 @@ function moderationPage(moderation, password) {
   return router;
 }
 
-module.exports = { legalPages, moderationPage };
+module.exports = { esc, layout, legalText, legalPages, moderationPage };

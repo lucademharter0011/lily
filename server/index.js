@@ -9,6 +9,8 @@ const { IceServers } = require('./ice');
 const { Moderation } = require('./moderation');
 const { openMailbox } = require('./mailbox');
 const { openAccounts } = require('./accounts');
+const { contractForms } = require('./contract');
+const { openMail } = require('./mail');
 const { FirebaseTokens } = require('./tokens');
 const { openBilling } = require('./billing');
 const { legalPages, moderationPage } = require('./pages');
@@ -66,10 +68,10 @@ function messageBudget(burst, perSecond) {
   };
 }
 
-function createServer({ ice = new IceServers(), skipCooldownMs, env = {}, tokens, stripe } = {}) {
+function createServer({ ice = new IceServers(), skipCooldownMs, env = {}, tokens, stripe, mail = openMail(env) } = {}) {
   const projectId = (env.FIREBASE_PROJECT_ID || '').trim();
   const login = projectId ? { accounts: openAccounts(env.DATA_DIR), tokens: tokens || new FirebaseTokens(projectId) } : null;
-  const billing = openBilling(env, login, stripe);
+  const billing = openBilling(env, login, { mail, ...stripe });
   const headers = securityHeaders(login && googleHosts(projectId));
   const moderation = new Moderation({ dir: env.DATA_DIR });
   const mailbox = openMailbox(env.DATA_DIR);
@@ -95,6 +97,7 @@ function createServer({ ice = new IceServers(), skipCooldownMs, env = {}, tokens
     });
   }
   app.use(legalPages(env, { billing: Boolean(billing) }));
+  if (billing) app.use(contractForms(env, { mail }));
   app.use(moderationPage(moderation, env.ADMIN_PASSWORD));
   app.get('/health', (req, res) => res.json({ ok: true, online: lobby.onlineCount() }));
 
