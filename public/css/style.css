@@ -654,10 +654,10 @@ body::before {
 .chats { width: min(640px, 100%); height: 100%; margin: 0 auto; display: flex; flex-direction: column; }
 .chats-head { display: flex; align-items: center; gap: 4px; min-height: 61px; padding: 10px; border-bottom: 1px solid var(--line); }
 .chats-head h1 { margin: 0 8px; font: 600 24px/1.2 var(--serif); flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.icon-btn.armed { background: var(--danger); color: #fff; }
 .contacts { list-style: none; margin: 0; padding: 8px; flex: 1; overflow-y: auto; }
-.contacts button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px; border: 0; border-radius: 14px; background: none; text-align: left; }
-.contacts button:hover { background: var(--surface-2); }
+.contacts li { display: flex; align-items: center; }
+.contacts .contact { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 10px; border: 0; border-radius: 14px; background: none; text-align: left; }
+.contacts .contact:hover { background: var(--surface-2); }
 .contacts i { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--grad); color: #1a0612; font: 600 20px/1 var(--serif); }
 .contacts span { flex: 1; min-width: 0; }
 .contacts b, .contacts small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -667,6 +667,13 @@ body::before {
 #saved-list .them { align-self: flex-start; }
 .chat-list small { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
 .chat-note { color: var(--muted); margin: 0; padding: 14px 18px; border-top: 1px solid var(--line); text-align: center; font-size: 14px; }
+
+.phone { display: grid; gap: 8px; }
+.phone b { font-size: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.phone span { display: flex; flex-wrap: wrap; gap: 6px; }
+.phone :is(a, button) { padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text); font: 600 13px/1.4 var(--font); text-decoration: none; }
+.phone :is(a, button):hover { border-color: var(--accent); }
+.dialog .phone-error { color: var(--danger); font-size: 14px; }
 
 /* ============ Navigation ============ */
 .navbar {

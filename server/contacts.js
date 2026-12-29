@@ -107,12 +107,12 @@ class Contacts {
       c.send({ type: 'chat:gone', chat: id });
       c.chats.delete(id);
     }
-    const someoneElse = [...contact.members.keys()].some((device) => device !== client.device);
-    if (others.length || !someoneElse) {
+    if (others.length) {
       this.drop(id);
       return;
     }
-    // Die andere Person erfährt es, sobald sie wieder da ist.
+    // Die andere Person erfährt es, sobald sie wieder da ist – auch wenn der Server sie seit
+    // einem Neustart noch nicht gesehen hat.
     Object.assign(contact, { goneBy: client.device, queue: [], at: this.now() });
     contact.live.clear();
     this.box?.save(id, contact);

@@ -180,3 +180,42 @@ test('Wer sich schon schreibt, wird nicht noch einmal verbunden', () => {
   b.join();
   assert.ok(b.client.room);
 });
+
+test('Gelöschter Chat nach einem Neustart: auch wer noch nicht wieder da war, erfährt es', () => {
+  const { call } = kept(new Lobby());
+  const lobby = new Lobby();
+  const a = person(lobby, 1);
+  a.identify([call]);
+  a.send({ type: 'chat:leave', chat: call });
+  const b = person(lobby, 2);
+  b.identify([call]);
+  assert.ok(b.last('chat:gone'));
+  assert.equal(lobby.contacts.contacts.size, 0);
+});
+
+test('Telefonnummer schicken: nur im gespeicherten Chat und nur echte Nummern', () => {
+  const lobby = new Lobby();
+  const { a, b, call } = match(lobby);
+  a.send({ type: 'chat', phone: '+436601234567' });
+  assert.equal(b.last('chat'), undefined, 'nicht im Gespräch');
+  a.send({ type: 'keep', call });
+  b.send({ type: 'chat:join', chat: call });
+  a.send({ type: 'chat:send', chat: call, id: 'nachricht1', phone: '+436601234567' });
+  assert.equal(b.last('chat:msg').phone, '+436601234567');
+  assert.equal(b.last('chat:msg').text, '📞 +436601234567', 'ältere Apps zeigen den Text');
+  for (const phone of ['06601234567', '+43 660 1234567', '+4366', '+0123456789', '"><b>', 436601234567, {}]) {
+    a.send({ type: 'chat:send', chat: call, id: 'nachricht2', phone });
+  }
+  assert.equal(b.all('chat:msg').length, 1);
+});
+
+test('Nummern lassen sich so eintippen, wie man sie kennt', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const code = fs.readFileSync(path.join(__dirname, '../public/js/phone.js'), 'utf8').replace(/^import .*$/m, '');
+  const { readPhone } = await import(`data:text/javascript,${encodeURIComponent(code)}`);
+  for (const text of ['+43 660 1234567', '0043 660/1234567', '+43 (0) 660 123-45-67', ' +43.660.1234567 ']) {
+    assert.equal(readPhone(text), '+436601234567', text);
+  }
+  for (const text of ['', '0660 1234567', 'hallo', '+43', '+43 660 12345678901234', '+43660abc4567']) assert.equal(readPhone(text), null, text);
+});

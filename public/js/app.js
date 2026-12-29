@@ -953,11 +953,12 @@ if (appPlugin) appPlugin.addListener('backButton', onBackButton);
 
 function onBackButton() {
   const open = (id) => !$(id).hidden;
-  for (const id of ['#report-overlay', '#feedback-overlay', '#delete-overlay', '#notice-overlay']) {
+  for (const id of ['#report-overlay', '#feedback-overlay', '#delete-overlay', '#chat-delete-overlay', '#notice-overlay']) {
     if (open(id)) return void ($(id).hidden = true);
   }
   if (!hasConsent()) return void appPlugin.exitApp();
   if (open('#prompt-overlay')) return void promptEditor.closePicker();
+  if (open('#phone-overlay')) return void $('#btn-phone-cancel').click();
   if (open('#gif-overlay')) return void gifs.cancel();
   if (open('#color-overlay')) return void $('#color-overlay').click(); // Farbwahl abbrechen
   if (open('#media-overlay')) return void ($('#media-overlay').hidden = true);

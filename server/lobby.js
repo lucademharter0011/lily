@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const { createGame, GAME_NAMES } = require('./games');
 const { Moderation, deviceKey, hash } = require('./moderation');
 const { Contacts } = require('./contacts');
-const { cleanAudio, cleanImage, cleanGif, REACTIONS } = require('./media');
+const { cleanAudio, cleanImage, cleanGif, cleanPhone, REACTIONS } = require('./media');
 const { cleanSpot, cleanRange, nearestPlace, searchPlaces, distance, roughDistance } = require('./places');
 
 const GENDERS = ['w', 'm', 'd'];
@@ -361,9 +361,9 @@ class Lobby {
     partner.send({ type: 'chat', ...content, ...(typeof id === 'string' && CLIP_ID.test(id) && { id }) });
   }
 
-  // Text, GIF, Sticker, eigenes Bild, Sprachnachricht oder Reaktion auf eine Nachricht. Ältere Apps zeigen
+  // Text, GIF, Sticker, eigenes Bild, Sprachnachricht, Telefonnummer oder Reaktion auf eine Nachricht. Ältere Apps zeigen
   // davon nur den Text.
-  content({ text, gif, audio, image, react }) {
+  content({ text, gif, audio, image, react, phone }) {
     if (react) {
       const { to, e } = react;
       if (typeof to !== 'string' || !CLIP_ID.test(to) || !(e === '' || REACTIONS.includes(e))) return null;
@@ -376,6 +376,10 @@ class Lobby {
     if (image) {
       const clean = cleanImage(image);
       return clean && this.hasRoomFor(clean) ? { text: 'Sticker', image: clean } : null;
+    }
+    if (phone) {
+      const clean = cleanPhone(phone);
+      return clean && { text: `📞 ${clean}`, phone: clean };
     }
     if (gif) {
       const clean = cleanGif(gif);

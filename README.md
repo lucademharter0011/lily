@@ -274,6 +274,7 @@ public/
   js/profile.js     Prompts schreiben und aufnehmen (Profil) und anzeigen (Anruf)
   js/chats.js       Gespeicherte Chats mit Text, GIFs und Sprachnachrichten
   js/voice.js       Aufnehmen und Abspielen
+  js/phone.js       Telefonnummer im Chat schicken
   js/clips.js       Speicher für Aufnahmen (IndexedDB)
   js/gifs.js        Auswahl für Sticker und GIFs, eingebaute GIFs
   js/stickers.js    Lily-Sticker (SVG)

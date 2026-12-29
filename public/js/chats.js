@@ -6,6 +6,7 @@ import { clips, chatClip } from './clips.js';
 import { gifHtml, isSticker } from './gifs.js';
 import { imageHtml, loadImages, rememberImage, forgetImage } from './images.js';
 import { reactionButtons } from './reactions.js';
+import { phoneHtml, setupPhone } from './phone.js';
 import { startRecording, stopRecording, cancelRecording, stopVoice, voiceHtml, paintVoices, secsText } from './voice.js';
 
 const KEY = 'lily.chats';
@@ -26,7 +27,7 @@ export const newId = () => [...crypto.getRandomValues(new Uint8Array(12))].map((
 const timeText = (at) => new Date(at).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 // Für die Liste und Hinweise
-const preview = (m) => (m.audio ? '🎤 Sprachnachricht' : m.image ? 'Sticker' : m.gif ? (isSticker(m.gif) ? 'Sticker' : 'GIF') : m.text);
+const preview = (m) => (m.audio ? '🎤 Sprachnachricht' : m.image ? 'Sticker' : m.gif ? (isSticker(m.gif) ? 'Sticker' : 'GIF') : m.phone ? '📞 Telefonnummer' : m.text);
 
 /**
  * send(msg) -> true, wenn die Nachricht rausging
@@ -34,7 +35,7 @@ const preview = (m) => (m.audio ? '🎤 Sprachnachricht' : m.image ? 'Sticker' :
  * onReport({ call, name, ref }): Person melden oder blockieren
  */
 export function setupChats({ send, pickGif, onReport }) {
-  // { id, name, age, ref, active, ended, unread, draft, at, messages: [{ id, me, text, gif?, audio?: { secs }, image?: { w, h }, at, sent }] }
+  // { id, name, age, ref, active, ended, unread, draft, at, messages: [{ id, me, text, phone?, gif?, audio?: { secs }, image?: { w, h }, at, sent }] }
   // Aufnahmen und Bilder selbst liegen in clips.
   // Eine Nachricht kann mine und theirs haben: die Reaktionen von mir und der anderen Person.
   // chat.reacts: meine Reaktionen, die noch nicht angekommen sind, [{ id, to, e }]
@@ -48,6 +49,9 @@ export function setupChats({ send, pickGif, onReport }) {
   const form = $('#saved-form');
   const input = $('#saved-input');
   const deleteBtn = $('#btn-chat-delete');
+  const deleteBox = $('#chat-delete-overlay');
+  let deleteId = null; // Chat, nach dem der Löschen-Dialog fragt
+  const askPhone = setupPhone();
   const find = (id) => list.find((c) => c.id === id);
   const isOpen = () => currentScreen() === 'chats';
   const visible = (id) => isOpen() && openId === id;
@@ -103,17 +107,17 @@ export function setupChats({ send, pickGif, onReport }) {
       const line = c.ended ? 'Chat beendet'
         : !c.active ? `Wartet darauf, dass ${c.name} den Chat auch behält`
           : last ? `${last.me ? 'Du: ' : ''}${preview(last)}` : 'Schreib die erste Nachricht';
-      return `<li><button data-open="${esc(c.id)}">
+      return `<li><button type="button" class="contact" data-open="${esc(c.id)}">
         <i aria-hidden="true">${esc([...c.name][0])}</i>
         <span><b>${esc(c.name)}, ${esc(c.age)}</b><small>${esc(line)}</small></span>
         ${c.unread ? `<em class="badge">${c.unread}</em>` : ''}
-      </button></li>`;
+      </button><button type="button" class="icon-btn" data-delete="${esc(c.id)}" title="Chat löschen" aria-label="Chat mit ${esc(c.name)} löschen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></li>`;
     }).join('') || '<li class="chat-empty">Noch keine Chats. Wisch nach einem Match noch einmal nach rechts.</li>';
   }
 
   function renderChat(chat) {
     const ul = $('#saved-list');
-    const body = (m) => (m.audio ? voiceHtml(chatClip(chat.id, m.id), m.audio.secs) : m.image ? imageHtml(chatClip(chat.id, m.id), m.image) : m.gif ? gifHtml(m.gif) : esc(m.text));
+    const body = (m) => (m.audio ? voiceHtml(chatClip(chat.id, m.id), m.audio.secs) : m.image ? imageHtml(chatClip(chat.id, m.id), m.image) : m.gif ? gifHtml(m.gif) : m.phone ? phoneHtml(m) : esc(m.text));
     const canReact = canWrite(chat);
     const reacted = (m) => [m.mine, m.theirs].filter(Boolean).join('');
     const smiley = (m) => (canReact ? `<button type="button" class="react-btn" data-react-to="${esc(m.id)}" title="Reagieren" aria-label="Auf diese Nachricht reagieren" aria-expanded="${reactTo === m.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14q4 4 8 0M9 9.5v.5M15 9.5v.5"/></svg></button>` : '');
@@ -128,9 +132,9 @@ export function setupChats({ send, pickGif, onReport }) {
     loadImages(ul);
     ul.scrollTop = scroll ?? ul.scrollHeight; // beim Reagieren nicht wegspringen
     paintVoices();
-    $('#saved-note').textContent = chat.ended
-      ? `${chat.name} hat den Chat beendet.`
-      : `Sobald ${chat.name} den Chat auch behält, könnt ihr euch schreiben.`;
+    $('#saved-note').innerHTML = chat.ended
+      ? `${esc(chat.name)} hat den Chat beendet. <button type="button" class="link-btn" data-delete="${esc(chat.id)}">Chat löschen</button>`
+      : `Sobald ${esc(chat.name)} den Chat auch behält, könnt ihr euch schreiben.`;
   }
 
   function show(id) {
@@ -143,7 +147,6 @@ export function setupChats({ send, pickGif, onReport }) {
     openId = id;
     reactTo = null;
     shownKey = '';
-    disarm();
     const chat = find(id);
     if (chat) {
       chat.unread = 0;
@@ -172,6 +175,7 @@ export function setupChats({ send, pickGif, onReport }) {
   $('#contacts').addEventListener('click', (e) => {
     const b = e.target.closest('[data-open]');
     if (b) show(b.dataset.open);
+    else askDelete(e.target.closest('[data-delete]')?.dataset.delete);
   });
 
   $('#saved-form').addEventListener('submit', (e) => {
@@ -211,6 +215,13 @@ export function setupChats({ send, pickGif, onReport }) {
     const { image } = choice;
     const id = newId();
     if (await store(chatClip(chat.id, id), image)) post(chat, { image: { w: image.w, h: image.h } }, id);
+  });
+
+  $('#btn-saved-phone').addEventListener('click', async () => {
+    const chat = find(openId);
+    if (!canWrite(chat)) return;
+    const phone = await askPhone(chat.name);
+    if (phone && canWrite(chat)) post(chat, { phone });
   });
 
   // Smiley antippen: Auswahl auf und zu. Denselben noch einmal: Reaktion weg.
@@ -285,18 +296,20 @@ export function setupChats({ send, pickGif, onReport }) {
     if (chat) onReport({ call: chat.id, name: chat.name, ref: chat.ref });
   });
 
-  // Löschen braucht zwei Tipps, der Verlauf ist danach weg.
-  function disarm() {
-    deleteBtn.classList.remove('armed');
+  function askDelete(id) {
+    const chat = find(id);
+    if (!chat) return;
+    deleteId = id;
+    $('#chat-delete-title').textContent = `Chat mit ${chat.name} löschen?`;
+    $('#chat-delete-text').textContent = `Alle Nachrichten verschwinden von deinem Gerät.${chat.ended ? '' : ` ${chat.name} sieht, dass du den Chat beendet hast, und kann dir nicht mehr schreiben.`} Das lässt sich nicht rückgängig machen.`;
+    deleteBox.hidden = false;
   }
-  deleteBtn.addEventListener('click', () => {
-    if (!deleteBtn.classList.contains('armed')) {
-      deleteBtn.classList.add('armed');
-      toast('Noch einmal tippen löscht den Chat endgültig.');
-      setTimeout(disarm, 3200);
-      return;
-    }
-    if (!remove(openId)) toast('Keine Verbindung. Versuch es bitte gleich noch einmal.');
+  deleteBtn.addEventListener('click', () => askDelete(openId));
+  $('#saved-note').addEventListener('click', (e) => askDelete(e.target.closest('[data-delete]')?.dataset.delete));
+  $('#btn-chat-delete-cancel').addEventListener('click', () => { deleteBox.hidden = true; });
+  $('#btn-chat-delete-ok').addEventListener('click', () => {
+    deleteBox.hidden = true;
+    toast(remove(deleteId) ? 'Chat gelöscht.' : 'Keine Verbindung. Versuch es bitte gleich noch einmal.');
   });
 
   // ---------- Server ----------
@@ -304,6 +317,7 @@ export function setupChats({ send, pickGif, onReport }) {
   async function transmit(chat, m) {
     const msg = { type: 'chat:send', chat: chat.id, id: m.id, text: m.text };
     if (m.gif) msg.gif = m.gif;
+    if (m.phone) msg.phone = m.phone;
     if (m.audio || m.image) {
       const clip = await clips.get(chatClip(chat.id, m.id)).catch(() => null);
       if (!clip) return;
@@ -324,7 +338,6 @@ export function setupChats({ send, pickGif, onReport }) {
       stopVoice();
       openId = null;
     }
-    disarm();
     save();
     return true;
   }
@@ -360,7 +373,7 @@ export function setupChats({ send, pickGif, onReport }) {
         }
         if (chat.messages.some((m) => m.id === msg.id)) return; // schon da, nur die Quittung ging verloren
         chat.active = true;
-        push(chat, { id: msg.id, me: false, text: msg.text, ...(msg.gif && { gif: msg.gif }), ...(msg.audio && { audio: { secs: msg.audio.secs } }), ...(msg.image && { image: { w: msg.image.w, h: msg.image.h } }), at: msg.at });
+        push(chat, { id: msg.id, me: false, text: msg.text, ...(msg.gif && { gif: msg.gif }), ...(msg.phone && { phone: msg.phone }), ...(msg.audio && { audio: { secs: msg.audio.secs } }), ...(msg.image && { image: { w: msg.image.w, h: msg.image.h } }), at: msg.at });
         if (!visible(chat.id)) {
           chat.unread = (chat.unread || 0) + 1;
           const text = preview(msg);

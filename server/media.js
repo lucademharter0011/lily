@@ -59,7 +59,10 @@ function cleanGif(raw) {
   return { url, w, h, ...(raw.sticker === true && { sticker: true }) };
 }
 
+/** Telefonnummer mit Ländervorwahl, wie sie public/js/phone.js schickt. Sonst null. */
+const cleanPhone = (raw) => (typeof raw === 'string' && /^\+[1-9]\d{6,14}$/.test(raw) ? raw : null);
+
 // Gleiche Liste wie in public/js/reactions.js
 const REACTIONS = ['❤️', '😂', '😍', '😘', '😮', '🔥', '👏', '😢'];
 
-module.exports = { cleanAudio, cleanImage, cleanGif, REACTIONS };
+module.exports = { cleanAudio, cleanImage, cleanGif, cleanPhone, REACTIONS };
