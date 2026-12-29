@@ -82,13 +82,13 @@ function inRange(a, b) {
 }
 
 class Lobby {
-  constructor({ skipCooldownMs = DEFAULT_SKIP_COOLDOWN_MS, iceConfig = () => ({}), moderation = new Moderation(), giphyKey = '' } = {}) {
+  constructor({ skipCooldownMs = DEFAULT_SKIP_COOLDOWN_MS, iceConfig = () => ({}), moderation = new Moderation(), giphyKey = '', mailbox = null } = {}) {
     this.skipCooldownMs = skipCooldownMs;
     this.iceConfig = iceConfig; // STUN/TURN-Server für das nächste Gespräch
     this.clients = new Map();
     this.queue = [];
     this.rooms = new Map();
-    this.contacts = new Contacts(); // gespeicherte Chats nach einem Match
+    this.contacts = new Contacts({ mailbox }); // gespeicherte Chats nach einem Match
     this.moderation = moderation;
     this.giphyKey = giphyKey; // GIPHY verlangt, dass die Geräte selbst dort suchen
     moderation.onBan = (device) => this.kick(device);

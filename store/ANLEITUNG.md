@@ -33,7 +33,7 @@ aktualisieren, bis Google dir einen neuen freischaltet.
    **Achtung:** Name, Anschrift und E-Mail stehen danach öffentlich im Impressum.
 3. Bezahlten Plan wählen, eine Festplatte (**Disk**) mit dem Pfad `/data` anlegen und
    `DATA_DIR` mit dem Wert `/data` eintragen. Erst dann schläft der Server nicht mehr ein,
-   und Meldungen und Sperren überleben einen Neustart.
+   und Meldungen, Sperren und wartende Nachrichten überleben einen Neustart.
 4. Prüfen, dass überall deine Angaben stehen:
    <https://lily-dating.onrender.com/impressum>, `/datenschutz`, `/regeln`, `/kinderschutz`
 

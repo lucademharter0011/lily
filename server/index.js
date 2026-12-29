@@ -7,6 +7,7 @@ const { WebSocketServer } = require('ws');
 const { Lobby } = require('./lobby');
 const { IceServers } = require('./ice');
 const { Moderation } = require('./moderation');
+const { openMailbox } = require('./mailbox');
 const { legalPages, moderationPage } = require('./pages');
 
 // Ein Gespräch aufzubauen braucht kurz viele Nachrichten, danach sind es wenige.
@@ -56,7 +57,8 @@ function messageBudget(burst, perSecond) {
 
 function createServer({ ice = new IceServers(), skipCooldownMs, env = {} } = {}) {
   const moderation = new Moderation({ dir: env.DATA_DIR });
-  const lobby = new Lobby({ skipCooldownMs, moderation, giphyKey: (env.GIPHY_API_KEY || '').trim(), iceConfig: () => ice.config() });
+  const mailbox = openMailbox(env.DATA_DIR);
+  const lobby = new Lobby({ skipCooldownMs, moderation, mailbox, giphyKey: (env.GIPHY_API_KEY || '').trim(), iceConfig: () => ice.config() });
 
   const app = express();
   app.disable('x-powered-by');
@@ -130,7 +132,7 @@ function createServer({ ice = new IceServers(), skipCooldownMs, env = {} } = {})
         for (const ws of wss.clients) ws.terminate();
         server.closeAllConnections();
       }, 3000).unref();
-    });
+    }).then(() => mailbox?.box.close());
   }
 
   return { server, close };
@@ -150,7 +152,7 @@ if (require.main === module) {
       const { iceServers, relayOnly } = ice.config();
       const turn = JSON.stringify(iceServers).includes('"turn');
       console.log(`lily läuft auf http://localhost:${port}`);
-      if (!process.env.DATA_DIR) console.log('Meldungen: nur im Speicher und im Log (DATA_DIR ist nicht gesetzt)');
+      if (!process.env.DATA_DIR) console.log('Meldungen und wartende Nachrichten: nur im Arbeitsspeicher (DATA_DIR ist nicht gesetzt)');
       console.log(`Verbindungen: ${turn ? `mit TURN${relayOnly ? ', IP-Adressen verborgen' : ''}` : 'nur STUN (gut fürs eigene WLAN)'}`);
     });
   });

@@ -30,7 +30,7 @@ function person(lobby, n, extra = {}) {
 
 function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lily-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true })); // erst wenn kein Server mehr läuft
   return dir;
 }
 

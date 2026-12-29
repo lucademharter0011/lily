@@ -155,7 +155,7 @@ Ort: `LILY_KEYS`). Er liegt absichtlich nicht im Projekt. **Unbedingt sichern.**
 | `RELAY_ONLY`       | aus                        | `1`: Gespräche laufen nur über TURN, niemand sieht die IP-Adresse der anderen Person. Ohne TURN hat es keine Wirkung |
 | `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `CONTACT_EMAIL` | – | Angaben für Impressum, Datenschutz, Regeln und Kinderschutz. Zeilen der Anschrift mit `\|` trennen |
 | `ADMIN_PASSWORD`   | –                          | Passwort für `/moderation`, mindestens 12 Zeichen. Ohne gibt es die Seite nicht |
-| `DATA_DIR`         | –                          | Ordner, in dem Meldungen und Sperren dauerhaft liegen. Ohne sind sie nach einem Neustart weg |
+| `DATA_DIR`         | –                          | Ordner, in dem Meldungen, Sperren und noch nicht zugestellte Nachrichten liegen (braucht Node 22.13 oder neuer). Ohne sind sie nach einem Neustart weg |
 | `SKIP_COOLDOWN_MS` | `600000` (10 Min.)         | Wie lange man jemanden nach „weiter“ nicht wieder trifft |
 | `LILY_SERVER`      | dieser PC, Port 3000       | Nur beim Bauen der Android-App: Server-Adresse, die in die App kommt |
 
@@ -207,7 +207,7 @@ $env:LILY_SERVER = 'https://lily-dating.onrender.com'; npm run android:apk
 - Bei Cloudflare sind 1.000 GB im Monat frei, danach kostet jedes GB 0,05 Dollar
   (Stand Dezember 2026).
 - Der Server hält alles im Speicher, also nur **eine** Instanz laufen lassen. Dauerhaft
-  gespeichert werden nur Meldungen und Sperren, und das nur mit `DATA_DIR` (bei Render:
+  gespeichert werden nur Meldungen, Sperren und noch nicht zugestellte Nachrichten, und das nur mit `DATA_DIR` (bei Render:
   bezahlter Plan mit Festplatte, siehe `render.yaml`).
 - Vor dem Start mit Fremden bei Render `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `CONTACT_EMAIL`
   und `ADMIN_PASSWORD` eintragen.
@@ -234,6 +234,7 @@ server/
   index.js          HTTP + WebSocket (Express, ws), liefert public/ aus
   lobby.js          Warteschlange, Matching nach Vorlieben, Swipes, Weiterleitung
   ice.js            STUN/TURN-Server, holt Zugangsdaten bei Cloudflare
+  mailbox.js        Wartende Nachrichten auf der Festplatte (SQLite)
   moderation.js     Meldungen, Rückmeldungen und Sperren
   pages.js, pages/  Datenschutz, Regeln, Kinderschutz, Impressum, Meldungen bearbeiten
   games/            Spiel-Logik auf dem Server (niemand sieht fremde Karten)
@@ -306,7 +307,8 @@ lässt sich mit `scripts/orte.js` neu bauen.
 
 **Aufnahmen und GIFs:** Aufnahmen liegen in IndexedDB. Die aus dem Profil gehen einmal je
 Verbindung an den Server, die andere Person lädt sie erst beim Antippen. Sprachnachrichten
-wartet der Server im Arbeitsspeicher ab, bis sie zugestellt sind. Eigene Sticker werden
+und andere Nachrichten hält der Server fest, bis sie zugestellt sind, mit `DATA_DIR` auch
+über einen Neustart (`server/mailbox.js`). Eigene Sticker werden
 auf dem Gerät verkleinert und erst nach dem Match verschickt. Im GIF-Fenster gibt es immer
 eingebaute GIFs (`public/js/gifs.js`). Für GIPHY trägst du bei Render unter **Environment**
 einen Schlüssel als `GIPHY_API_KEY` ein. Den gibt es kostenlos auf

@@ -2,8 +2,8 @@
 
 // Gespeicherte Chats nach einem Match.
 // Der Verlauf liegt nur auf den Geräten. Der Server merkt sich, wer zu einem Chat gehört,
-// und hält Nachrichten fest, bis sie angekommen sind. Startet er neu, melden beide Geräte
-// ihre Chats einfach wieder an und schicken Unzugestelltes noch einmal.
+// und hält Nachrichten fest, bis sie angekommen sind – mit DATA_DIR auch über einen Neustart
+// (mailbox.js). Danach melden beide Geräte ihre Chats einfach wieder an.
 // Die Chat-ID ist die zufällige ID des Gesprächs, die nur diese zwei Personen kennen.
 
 const ID = /^[\w-]{8,64}$/;
@@ -17,9 +17,20 @@ const KEEP_MS = 30 * 24 * 60 * 60 * 1000; // steht auch im Datenschutz
 const big = (content) => content.audio || content.image;
 
 class Contacts {
-  constructor({ now = Date.now } = {}) {
+  constructor({ now = Date.now, mailbox = null } = {}) {
     this.now = now;
     this.contacts = new Map(); // Chat-ID -> { members, live, queue, goneBy, at }
+    this.box = mailbox?.box;
+    for (const { id, members, ...rest } of mailbox?.waiting || []) {
+      const nobody = () => ({ name: '', age: null, prompts: [] }); // Profile speichert der Server nicht
+      this.contacts.set(id, { ...rest, members: new Map(members.map((device) => [device, nobody()])), live: new Set() });
+    }
+    this.prune();
+  }
+
+  drop(id) {
+    this.contacts.delete(id);
+    this.box?.forget(id);
   }
 
   /** Eine Person öffnet einen Chat oder meldet ihn nach dem Verbinden wieder an. */
@@ -30,7 +41,7 @@ class Contacts {
     if (contact && contact.goneBy) {
       if (contact.goneBy === client.device) return;
       client.send({ type: 'chat:gone', chat: id });
-      this.contacts.delete(id);
+      this.drop(id);
       return;
     }
     if (!contact) {
@@ -46,6 +57,7 @@ class Contacts {
     }
     contact.live.add(client);
     client.chats.add(id);
+    if (contact.queue.length) this.box?.save(id, contact);
     if (contact.members.size === 2) {
       for (const c of contact.live) c.send({ type: 'chat:active', chat: id });
     }
@@ -67,6 +79,8 @@ class Contacts {
       m = { id, content, at: this.now(), from: client.device };
       contact.queue.push(m);
       contact.at = m.at;
+      this.box?.save(chat, contact);
+      this.box?.add(chat, m);
     }
     for (const c of contact.live) if (c.device !== client.device) this.deliver(c, chat, m);
   }
@@ -74,7 +88,12 @@ class Contacts {
   received(client, chat, id) {
     const contact = this.contacts.get(chat);
     if (!contact || !contact.live.has(client)) return;
+    const waiting = contact.queue.length;
     contact.queue = contact.queue.filter((m) => m.id !== id || m.from === client.device);
+    if (contact.queue.length < waiting) {
+      this.box?.remove(chat, id, client.device);
+      if (!contact.queue.length) this.box?.forget(chat);
+    }
     for (const c of contact.live) if (c.device !== client.device) c.send({ type: 'chat:delivered', chat, id });
   }
 
@@ -90,12 +109,13 @@ class Contacts {
     }
     const someoneElse = [...contact.members.keys()].some((device) => device !== client.device);
     if (others.length || !someoneElse) {
-      this.contacts.delete(id);
+      this.drop(id);
       return;
     }
     // Die andere Person erfährt es, sobald sie wieder da ist.
     Object.assign(contact, { goneBy: client.device, queue: [], at: this.now() });
     contact.live.clear();
+    this.box?.save(id, contact);
   }
 
   disconnect(client) {
@@ -124,7 +144,7 @@ class Contacts {
     let extra = this.contacts.size - MAX_CONTACTS;
     for (const [id, c] of this.contacts) {
       if (c.live.size || (c.at > old && extra <= 0)) continue;
-      this.contacts.delete(id);
+      this.drop(id);
       extra--;
     }
   }
