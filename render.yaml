@@ -17,9 +17,13 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "24"
-      # Ordner auf der Festplatte (siehe unten) für Meldungen, Sperren und wartende Nachrichten.
+      # Ordner auf der Festplatte (siehe unten) für Konten, Meldungen, Sperren und wartende Nachrichten.
       - key: DATA_DIR
         value: /data
+      # Anmeldung mit Google oder Handynummer über dieses Firebase-Projekt. Ohne den Eintrag geht
+      # lily ohne Anmeldung. Die übrigen (öffentlichen) Angaben stehen in public/js/login.js.
+      - key: FIREBASE_PROJECT_ID
+        value: lily-dating
       # Gespräche nur über TURN, damit Fremde keine IP-Adressen voneinander sehen.
       - key: RELAY_ONLY
         value: "1"
@@ -43,7 +47,7 @@ services:
       # Passwort für /moderation. Render denkt sich eines aus, es steht dann unter Environment.
       - key: ADMIN_PASSWORD
         generateValue: true
-    # Meldungen, Sperren und wartende Nachrichten bleiben hier über Neustarts erhalten (0,25 $ je GB im Monat).
+    # Konten, Meldungen, Sperren und wartende Nachrichten bleiben hier über Neustarts erhalten (0,25 $ je GB im Monat).
     # Die Größe lässt sich später nur erhöhen, nicht verkleinern.
     disk:
       name: lily-daten

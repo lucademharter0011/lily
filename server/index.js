@@ -8,6 +8,8 @@ const { Lobby } = require('./lobby');
 const { IceServers } = require('./ice');
 const { Moderation } = require('./moderation');
 const { openMailbox } = require('./mailbox');
+const { openAccounts } = require('./accounts');
+const { FirebaseTokens } = require('./tokens');
 const { legalPages, moderationPage } = require('./pages');
 
 // Ein Gespräch aufzubauen braucht kurz viele Nachrichten, danach sind es wenige.
@@ -21,14 +23,22 @@ const BIG_MESSAGE = 64 * 1024;
 const BIG_BURST = 40;
 const BIG_PER_SECOND = 0.5;
 
-const SECURITY_HEADERS = {
+// Die Anmeldung lädt erst, wer sich anmeldet. Nur dann braucht die Seite Google.
+const googleHosts = (projectId) => ({
+  script: 'https://www.gstatic.com https://apis.google.com https://www.google.com',
+  connect: 'https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.gstatic.com https://www.google.com',
+  frame: `https://${projectId}.firebaseapp.com https://www.google.com https://recaptcha.google.com`,
+});
+
+const securityHeaders = (google) => ({
   // Nur eigene Skripte – selbst wenn jemand Code in ein Profil schmuggelt, läuft er nicht.
   'Content-Security-Policy': [
     "default-src 'self'",
+    ...(google ? [`script-src 'self' ${google.script}`, `frame-src ${google.frame}`] : []),
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https://*.giphy.com",
     "media-src 'self' blob:",
-    "connect-src 'self' ws: wss: https://api.giphy.com https://tiles.openfreemap.org",
+    `connect-src 'self' ws: wss: https://api.giphy.com https://tiles.openfreemap.org${google ? ` ${google.connect}` : ''}`,
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
@@ -40,7 +50,7 @@ const SECURITY_HEADERS = {
   'Referrer-Policy': 'no-referrer',
   'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=(self)',
   'Strict-Transport-Security': 'max-age=15552000', // gilt nur bei HTTPS
-};
+});
 
 function messageBudget(burst, perSecond) {
   let left = burst;
@@ -55,15 +65,18 @@ function messageBudget(burst, perSecond) {
   };
 }
 
-function createServer({ ice = new IceServers(), skipCooldownMs, env = {} } = {}) {
+function createServer({ ice = new IceServers(), skipCooldownMs, env = {}, tokens } = {}) {
+  const projectId = (env.FIREBASE_PROJECT_ID || '').trim();
+  const login = projectId ? { accounts: openAccounts(env.DATA_DIR), tokens: tokens || new FirebaseTokens(projectId) } : null;
+  const headers = securityHeaders(login && googleHosts(projectId));
   const moderation = new Moderation({ dir: env.DATA_DIR });
   const mailbox = openMailbox(env.DATA_DIR);
-  const lobby = new Lobby({ skipCooldownMs, moderation, mailbox, giphyKey: (env.GIPHY_API_KEY || '').trim(), iceConfig: () => ice.config() });
+  const lobby = new Lobby({ skipCooldownMs, moderation, mailbox, login, giphyKey: (env.GIPHY_API_KEY || '').trim(), iceConfig: () => ice.config() });
 
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => {
-    res.set(SECURITY_HEADERS);
+    res.set(headers);
     next();
   });
   app.use(express.static(path.join(__dirname, '..', 'public')));
@@ -132,7 +145,10 @@ function createServer({ ice = new IceServers(), skipCooldownMs, env = {} } = {})
         for (const ws of wss.clients) ws.terminate();
         server.closeAllConnections();
       }, 3000).unref();
-    }).then(() => mailbox?.box.close());
+    }).then(() => {
+      mailbox?.box.close();
+      login?.accounts.close();
+    });
   }
 
   return { server, close };

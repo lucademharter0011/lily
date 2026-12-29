@@ -1,6 +1,6 @@
 <h1>Datenschutz</h1>
 <p class="quiet">Stand: 29. Dezember 2026</p>
-<p>lily kommt ohne Konto, ohne Werbung und ohne Tracking aus. Hier steht, welche Daten trotzdem nötig sind.</p>
+<p>lily kommt ohne Werbung und ohne Tracking aus. Hier steht, welche Daten trotzdem nötig sind.</p>
 
 <h2>Wer verantwortlich ist</h2>
 <p>{{NAME}}<br>{{ANSCHRIFT}}<br>E-Mail: {{EMAIL}}</p>
@@ -8,6 +8,8 @@
 <h2>Welche Daten lily nutzt</h2>
 <table>
   <tr><th>Was</th><th>Wofür</th><th>Wie lange</th></tr>
+  <tr><td>Dein Konto</td><td>Um jemanden kennenzulernen, meldest du dich mit Google oder deiner Handynummer an. So kommen Fakes und Gesperrte schwerer rein. Google prüft mit Firebase, dass du es bist. Bei Google gehen dafür Name, E-Mail-Adresse, Profilbild und Google-ID deines Google-Kontos durch Firebase, bei der Handynummer die Nummer. Wir speichern davon nur einen Prüfwert (Hash) der Google-ID oder Nummer, außerdem die Anmeldeart, wann das Konto angelegt und zuletzt benutzt wurde und die umgerechneten Kennungen deiner letzten Geräte.</td><td>Auf unserem Server, bis du dein Konto löschst oder es 12 Monate nicht benutzt, in Sicherungskopien bis zu 7 Tage länger. Bist du gesperrt, bleibt der Prüfwert auch nach dem Löschen bis zu 12 Monate, damit die Sperre gilt. Den Eintrag bei Firebase löscht dein Gerät gleich nach der Anmeldung. Google speichert Handynummern und Protokolle nach eigenen Regeln länger, um Missbrauch zu verhindern.</td></tr>
+  <tr><td>Schutz vor Bots</td><td>Willst du einen Code per SMS, prüft Google mit reCAPTCHA, ob du ein Mensch bist. Dabei sieht Google deine IP-Adresse, Angaben zu deinem Browser und wie du die Seite bedienst. Googles Programme lädt lily erst, wenn du die Anmeldung öffnest.</td><td>Dafür gelten die Regeln von Google.</td></tr>
   <tr><td>Vorname, Alter, Texte und Aufnahmen in deinem Profil</td><td>Die Person, mit der du sprichst, sieht und hört sie. Aufnahmen machst du nur, wenn du willst.</td><td>Auf deinem Gerät, bis du sie löschst. Auf dem Server nur, solange du verbunden bist. Deine letzten Gesprächspartner können dich noch melden, bis sie selbst offline gehen.</td></tr>
   <tr><td>Dein Geschlecht und wen du kennenlernen möchtest</td><td>Damit lily passende Leute verbindet. Andere sehen diese Angabe nicht.</td><td>Auf deinem Gerät, bis du sie löschst. Auf dem Server nur, solange du verbunden bist.</td></tr>
   <tr><td>Dein Standort und dein Umkreis</td><td>Damit lily Leute in deiner Nähe verbindet. Du suchst deine Stadt, schiebst die Karte oder tippst auf den Standort-Knopf. Nur dann fragt lily dein Gerät einmal nach dem Standort und rundet ihn auf etwa einen Kilometer. Andere sehen nur, ungefähr wie viele Kilometer ihr auseinander seid.</td><td>Auf deinem Gerät, bis du ihn änderst oder löschst. Auf dem Server nur, solange du verbunden bist.</td></tr>
@@ -17,29 +19,31 @@
   <tr><td>Gespeicherte Chats</td><td>Nur wenn du nach einem Match den Chat behältst. Behält ihn die andere Person auch, könnt ihr euch weiter schreiben und Sprachnachrichten, GIFs und, wenn du willst, deine Telefonnummer schicken.</td><td>Der Verlauf liegt auf euren beiden Geräten, bis ihr ihn dort löscht. Schickst du deine Telefonnummer, merkt sich dein Gerät sie fürs nächste Mal, bis du deine Daten löschst. Der Server speichert eine Nachricht nur, bis sie zugestellt ist, höchstens 30 Tage nach der letzten Nutzung des Chats. Danach löscht er sie. Sicherungskopien der Festplatte entfernt Render nach 7 Tagen. Außerdem behält der Server die Zuordnung des Chats zu euren Geräte-Kennungen samt Vorname, Alter und Profiltexten höchstens 30 Tage nach der letzten Nutzung.</td></tr>
   <tr><td>Eigene Sticker</td><td>Bilder, die du selbst auswählst und nach einem Match verschickst. lily verkleinert sie und entfernt bei Fotos versteckte Angaben wie den Aufnahmeort.</td><td>Auf deinem Gerät und dem der anderen Person, bis ihr sie löscht. Auf dem Server nur, bis sie zugestellt sind, höchstens 30 Tage nach der letzten Nutzung des Chats, und bis zu 7 Tage länger in Sicherungskopien.</td></tr>
   <tr><td>GIFs von GIPHY</td><td>Öffnest du die GIPHY-Auswahl, sucht dein Gerät direkt bei GIPHY. Dabei sieht GIPHY dein Suchwort und deine IP-Adresse, aber nicht deinen Namen oder mit wem du schreibst. Schickt dir jemand ein GIF, lädt dein Gerät es ebenfalls bei GIPHY.</td><td>Dafür gelten die Regeln von GIPHY.</td></tr>
-  <tr><td>Geräte-Kennung</td><td>Für Blockieren, Melden und Sperren. In der Android-App ist das eine Kennung, die nur für lily gilt, im Browser eine Zufallszahl. Auf dem Server kommt sie nur umgerechnet (gehasht) vor.</td><td>Auf dem Server nur, solange du verbunden bist, mit einem gespeicherten Chat oder zusammen mit einer Meldung oder Sperre.</td></tr>
+  <tr><td>Geräte-Kennung</td><td>Für Blockieren, Melden und Sperren. In der Android-App ist das eine Kennung, die nur für lily gilt, im Browser eine Zufallszahl. Auf dem Server kommt sie nur umgerechnet (gehasht) vor.</td><td>Auf dem Server nur, solange du verbunden bist, mit einem gespeicherten Chat, mit deinem Konto oder zusammen mit einer Meldung oder Sperre.</td></tr>
   <tr><td>IP-Adresse</td><td>Ohne sie gibt es keine Verbindung. Die andere Person sieht sie nicht, weil Gespräche über einen Vermittlungsserver laufen.</td><td>Kurz in den Protokollen unserer Dienstleister.</td></tr>
   <tr><td>Meldungen und Rückmeldungen</td><td>Grund, dein Text, Vornamen, Alter und Profiltexte der gemeldeten Person und die Geräte-Kennungen, damit wir Verstöße prüfen und Leute sperren können.</td><td>Höchstens 180 Tage, in Sicherungskopien bis zu 7 Tage länger. Sperren, bis sie ablaufen oder aufgehoben werden.</td></tr>
 </table>
 
 <h2>Auf welcher Grundlage</h2>
 <ul>
-  <li>Damit lily überhaupt funktioniert (Art. 6 Abs. 1 b DSGVO): Profil, Stimme, Bild, Chat, Spiele und IP-Adresse.</li>
+  <li>Damit lily überhaupt funktioniert (Art. 6 Abs. 1 b DSGVO): Konto, Profil, Stimme, Bild, Chat, Spiele und IP-Adresse.</li>
   <li>Mit deiner Einwilligung (Art. 9 Abs. 2 a DSGVO): dein Geschlecht und wen du kennenlernen möchtest. Daraus lässt sich vielleicht auf deine sexuelle Orientierung schließen. Deshalb fragt lily beim ersten Start ausdrücklich danach.</li>
-  <li>Damit lily sicher bleibt (Art. 6 Abs. 1 f DSGVO): Geräte-Kennung, Meldungen und Sperren.</li>
+  <li>Mit deiner Einwilligung (Art. 6 Abs. 1 a DSGVO): dass deine Handynummer an Google geht und Google sie gegen Missbrauch speichert. Willst du das nicht, melde dich mit Google an.</li>
+  <li>Damit lily sicher bleibt (Art. 6 Abs. 1 f DSGVO): Schutz vor Bots, Geräte-Kennung, Meldungen und Sperren.</li>
 </ul>
 
 <h2>Wer uns technisch hilft</h2>
 <ul>
   <li><b>Render</b> (Render Services, Inc., USA) betreibt unseren Server. Er steht in Frankfurt.</li>
   <li><b>Cloudflare</b> (Cloudflare, Inc., USA) reicht verschlüsselten Ton und verschlüsseltes Bild weiter und kann sie nicht mithören oder ansehen.</li>
+  <li><b>Google</b> (Google Ireland Limited, Irland, und Google LLC, USA) prüft mit Firebase und reCAPTCHA deine Anmeldung und verschickt die SMS.</li>
   <li><b>OpenFreeMap</b> (Hyperknot Software Kft., Ungarn) liefert die Kartendaten im Profil.</li>
   <li><b>GIPHY</b> (Giphy, Inc., USA) liefert GIFs und Sticker, wenn du sie dort suchst oder geschickt bekommst.</li>
 </ul>
-<p>Render, Cloudflare und GIPHY sitzen in den USA, dabei können Daten dorthin gelangen. Wir verkaufen keine Daten und geben sie sonst nur weiter, wenn ein Gesetz uns dazu verpflichtet.</p>
+<p>Render, Cloudflare, Google und GIPHY sitzen in den USA oder verarbeiten Daten dort, dabei können Daten dorthin gelangen. Wir verkaufen keine Daten und geben sie sonst nur weiter, wenn ein Gesetz uns dazu verpflichtet.</p>
 
 <h2 id="loeschen">Deine Daten löschen</h2>
-<p>Tippe unter „Profil“ ganz unten auf <b>„Meine Daten löschen“</b>. Dann sind Profil, Texte, Aufnahmen, eigene Sticker, gespeicherte Chats, Zustimmung und Blockierliste auf deinem Gerät weg, und deine Einwilligung ist für die Zukunft widerrufen. Auf dem Server ist dein Profil weg, sobald du und deine letzten Gesprächspartner offline sind.</p>
+<p>Tippe unter „Profil“ ganz unten auf <b>„Meine Daten löschen“</b>. Dann sind Profil, Texte, Aufnahmen, eigene Sticker, gespeicherte Chats, Zustimmung und Blockierliste auf deinem Gerät weg, dein Konto ist gelöscht, und deine Einwilligung ist für die Zukunft widerrufen. Auf dem Server ist dein Profil weg, sobald du und deine letzten Gesprächspartner offline sind.</p>
 <p>Geht es um eine Meldung oder Sperre, schreib uns an {{EMAIL}}.</p>
 
 <h2>Deine Rechte</h2>

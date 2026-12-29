@@ -673,6 +673,13 @@ body::before {
 .phone span { display: flex; flex-wrap: wrap; gap: 6px; }
 .phone :is(a, button) { padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text); font: 600 13px/1.4 var(--font); text-decoration: none; }
 .phone :is(a, button):hover { border-color: var(--accent); }
+.login-step { display: grid; gap: 12px; }
+.btn.google { background: #fff; border-color: #fff; color: #1f1f1f; }
+.dialog .or { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 13px; }
+.or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.dialog .login-small { margin: 0; font-size: 12px; line-height: 1.45; }
+.login-small a { color: inherit; }
+.grecaptcha-badge { visibility: hidden; } /* Google erlaubt das, weil der Hinweis im Dialog steht */
 .dialog .phone-error { color: var(--danger); font-size: 14px; }
 
 /* ============ Navigation ============ */

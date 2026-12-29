@@ -12,6 +12,7 @@ import { setupPlace, rangeText, distanceText } from './place.js';
 import { setupCallReactions } from './reactions.js';
 import { clips, promptClip } from './clips.js';
 import { setVoiceDemo, setVoiceLoader, cancelRecording, stopVoice } from './voice.js';
+import { setupLogin } from './login.js';
 import { deviceId, blockedRefs, hasConsent, setupSafety, showBanned } from './safety.js';
 import { isNativeApp, isStoreApp, serverBase, setServerBase, wsUrl, localNetworkAllowed } from './server.js';
 import { nativePlugin, callService, prepareAudioRoute, openAppSettings } from './native.js';
@@ -95,7 +96,7 @@ async function connect({ askLocalNetwork = false } = {}) {
     clearTimeout(slow);
     reconnectDelay = 500;
     setServerState('ok');
-    send({ type: 'identify', device: state.device, blocked: blockedRefs(), chats: chats.ids() });
+    send({ type: 'identify', device: state.device, blocked: blockedRefs(), chats: chats.ids(), session: login.session() });
     chats.resend();
     if (state.searching) join();
   };
@@ -261,7 +262,14 @@ function handle(msg) {
     case 'hello':
       el.online.textContent = msg.online;
       gifs.setKey(msg.giphy);
+      login.setRequired(msg.login);
       checkConnection();
+      break;
+    case 'session':
+      login.onSession(msg.session);
+      break;
+    case 'login:failed':
+      login.onFailed();
       break;
     case 'pong':
       serverPongs = true;
@@ -337,9 +345,11 @@ function handle(msg) {
       showBanned(msg.until);
       break;
     case 'error':
-      toast(msg.message);
-      state.searching = false;
       goHome();
+      if (msg.code === 'login') {
+        login.forget(); // die Sitzung gilt nicht mehr
+        login.ensure().then((ok) => { if (ok) startWithMic(); });
+      } else toast(msg.message);
       break;
     default:
       break;
@@ -451,7 +461,7 @@ $('#btn-start').addEventListener('click', async () => {
     toast('Keine Verbindung zum lily-Server. Prüfe unten die Server-Adresse.', 4500);
     return;
   }
-  await startWithMic();
+  if (await login.ensure()) await startWithMic();
 });
 
 // ---------- Navigation: Suche, Chats, Profil ----------
@@ -915,8 +925,13 @@ $('#btn-home').addEventListener('click', () => {
 const safety = setupSafety({
   send,
   async onWipe() {
+    if (login.session() && !send({ type: 'account:delete' })) {
+      toast('Keine Verbindung. Dein Konto können wir nur löschen, wenn du online bist.');
+      return false;
+    }
     chats.leaveAll();
     await clips.clear().catch(() => {});
+    return true;
   },
   onAvoid(person) {
     chats.remove(person.call);
@@ -930,6 +945,9 @@ const safety = setupSafety({
     showScreen('search');
   },
 });
+const login = setupLogin({ send, onChange: () => showAccount() });
+const showAccount = () => { $('#btn-logout').hidden = !login.session(); };
+showAccount();
 const gifs = setupGifs();
 const reactions = setupCallReactions({ onReact: (e) => Boolean(state.call) && send({ type: 'react', e }) });
 const chats = setupChats({ send, pickGif: () => gifs.pick({ own: true }), onReport: (person) => safety.openReport(person) });
@@ -958,6 +976,7 @@ function onBackButton() {
   }
   if (!hasConsent()) return void appPlugin.exitApp();
   if (open('#prompt-overlay')) return void promptEditor.closePicker();
+  if (open('#login-overlay')) return void login.cancel();
   if (open('#phone-overlay')) return void $('#btn-phone-cancel').click();
   if (open('#gif-overlay')) return void gifs.cancel();
   if (open('#color-overlay')) return void $('#color-overlay').click(); // Farbwahl abbrechen

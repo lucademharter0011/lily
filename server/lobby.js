@@ -14,6 +14,7 @@ const MAX_CHAT = 500;
 const MAX_BLOCKED = 500;
 const MAX_RECENT = 3; // so viele frühere Gespräche kann man noch melden
 const MAX_FEEDBACK = 5; // je Verbindung
+const MAX_LOGINS = 10; // je Verbindung
 const REASONS = ['Beleidigend', 'Unangemessen', 'Minderjährig', 'Fake/Spam', 'Sonstiges'];
 const MAX_PROMPTS = 6;
 const MAX_PROMPT_TITLE = 40;
@@ -82,7 +83,7 @@ function inRange(a, b) {
 }
 
 class Lobby {
-  constructor({ skipCooldownMs = DEFAULT_SKIP_COOLDOWN_MS, iceConfig = () => ({}), moderation = new Moderation(), giphyKey = '', mailbox = null } = {}) {
+  constructor({ skipCooldownMs = DEFAULT_SKIP_COOLDOWN_MS, iceConfig = () => ({}), moderation = new Moderation(), giphyKey = '', mailbox = null, login = null } = {}) {
     this.skipCooldownMs = skipCooldownMs;
     this.iceConfig = iceConfig; // STUN/TURN-Server für das nächste Gespräch
     this.clients = new Map();
@@ -90,8 +91,9 @@ class Lobby {
     this.rooms = new Map();
     this.contacts = new Contacts({ mailbox }); // gespeicherte Chats nach einem Match
     this.moderation = moderation;
+    this.login = login; // { accounts, tokens } – ohne geht es ohne Anmeldung (zu Hause, Tests)
     this.giphyKey = giphyKey; // GIPHY verlangt, dass die Geräte selbst dort suchen
-    moderation.onBan = (device) => this.kick(device);
+    moderation.onBan = () => this.kickBanned();
   }
 
   onlineCount() {
@@ -106,6 +108,8 @@ class Lobby {
       room: null,
       skipped: new Map(), // partnerId -> Zeitpunkt, damit man sich nicht sofort wieder trifft
       device: null, // Hash der Geräte-Kennung, für Blockieren und Sperren
+      account: null, // angemeldet mit diesem Konto
+      logins: 0,
       blocked: new Set(), // Kürzel blockierter Personen, gelten nur für dieses Gerät
       recent: [], // letzte Gespräche, damit man auch nach dem Auflegen melden kann
       reported: new Set(), // je Gespräch zählt nur eine Meldung
@@ -117,7 +121,7 @@ class Lobby {
       },
     };
     this.clients.set(client.id, client);
-    client.send({ type: 'hello', online: this.onlineCount(), ...(this.giphyKey && { giphy: this.giphyKey }) });
+    client.send({ type: 'hello', online: this.onlineCount(), ...(this.giphyKey && { giphy: this.giphyKey }), ...(this.login && { login: true }) });
     return client;
   }
 
@@ -135,7 +139,11 @@ class Lobby {
         return this.join(client, msg.profile);
       case 'identify':
         this.identify(client, msg);
+        this.resume(client, msg.session);
         return this.openChats(client, msg.chats);
+      case 'login': return this.signIn(client, msg.token);
+      case 'logout': return this.signOut(client, msg.session);
+      case 'account:delete': return this.deleteAccount(client);
       case 'ping': return client.send({ type: 'pong' });
       case 'cancel': return this.removeFromQueue(client);
       case 'signal': return this.relaySignal(client, msg.data);
@@ -165,6 +173,49 @@ class Lobby {
     }
   }
 
+  // ---------- Anmeldung ----------
+
+  resume(client, session) {
+    if (!this.login || !session) return;
+    client.account = this.login.accounts.resume(session, client.device);
+    if (!client.account) client.send({ type: 'session', session: null }); // abgelaufen oder gelöscht
+  }
+
+  async signIn(client, token) {
+    if (!this.login || client.logins >= MAX_LOGINS) return void client.send({ type: 'login:failed' });
+    client.logins++;
+    try {
+      const who = await this.login.tokens.verify(token);
+      if (!this.clients.has(client.id)) return; // inzwischen getrennt
+      if (!who) return void client.send({ type: 'login:failed' });
+      const { account, session } = this.login.accounts.login(who, client.device);
+      client.account = account;
+      client.send({ type: 'session', session });
+    } catch (err) {
+      console.error('[Anmeldung]', err.message);
+      client.send({ type: 'login:failed' });
+    }
+  }
+
+  signOut(client, session) {
+    if (!this.login) return;
+    this.leave(client);
+    this.login.accounts.logout(session);
+    client.account = null;
+  }
+
+  deleteAccount(client) {
+    const { account } = client;
+    if (!this.login || !account) return;
+    this.login.accounts.remove(account, { keep: Boolean(this.banOf(client)) });
+    for (const other of this.clients.values()) {
+      if (other.account !== account) continue;
+      this.leave(other);
+      other.account = null;
+      other.send({ type: 'session', session: null });
+    }
+  }
+
   // ---------- Matching ----------
 
   // Ältere Apps schicken keine Kennung mit – dann gilt Blockieren nur bis zum Trennen.
@@ -177,6 +228,11 @@ class Lobby {
   join(client, rawProfile) {
     if (client.room) return;
     if (this.refuseBanned(client)) return;
+    if (this.login && !client.account) {
+      // Den Text sehen nur Apps, die noch keine Anmeldung kennen.
+      client.send({ type: 'error', code: 'login', message: 'lily braucht jetzt eine Anmeldung. Bitte hol dir die neue Version.' });
+      return;
+    }
     const profile = rawProfile ? validateProfile(rawProfile, client.clips) : client.profile;
     if (!profile) {
       client.send({ type: 'error', message: 'Bitte gib einen Namen, dein Alter (18+) und deine Vorlieben an.' });
@@ -323,7 +379,7 @@ class Lobby {
   }
 
   openChats(client, ids) {
-    if (!Array.isArray(ids) || this.moderation.isBanned(client.device)) return;
+    if (!Array.isArray(ids) || this.banOf(client)) return;
     for (const id of ids.slice(0, 200)) this.contacts.join(client, id);
   }
 
@@ -480,17 +536,23 @@ class Lobby {
     client.send({ type: 'feedback:ok' });
   }
 
+  // Gesperrt sind Geräte. Ein Konto zählt mit, wenn es auf einem gesperrten Gerät benutzt wurde.
+  banOf({ device, account }) {
+    const devices = [device, ...(account ? this.login.accounts.devices(account) : [])];
+    return devices.map((d) => this.moderation.isBanned(d)).find(Boolean) || null;
+  }
+
   refuseBanned(client) {
-    const ban = this.moderation.isBanned(client.device);
+    const ban = this.banOf(client);
     if (!ban) return false;
     client.send({ type: 'banned', until: ban.until });
     return true;
   }
 
   // Gerade gesperrt: laufendes Gespräch sofort beenden.
-  kick(device) {
+  kickBanned() {
     for (const client of this.clients.values()) {
-      if (client.device !== device) continue;
+      if (!this.banOf(client)) continue;
       this.leave(client);
       this.contacts.disconnect(client);
       this.refuseBanned(client);

@@ -74,7 +74,7 @@ export const hasConsent = () => $('#consent-overlay').hidden;
 
 /**
  * send(msg) -> true, wenn die Nachricht rausging
- * onWipe() -> Promise: bevor alle Daten auf dem Gerät gelöscht werden
+ * onWipe() -> Promise: bevor alle Daten auf dem Gerät gelöscht werden; false bricht ab
  * onAvoid(person): gemeldet oder blockiert – falls ihr noch redet, beenden
  */
 export function setupSafety({ send, onAvoid, onWipe }) {
@@ -122,8 +122,8 @@ export function setupSafety({ send, onAvoid, onWipe }) {
   $('#btn-delete').addEventListener('click', () => { wipe.hidden = false; });
   $('#btn-delete-cancel').addEventListener('click', () => { wipe.hidden = true; });
   $('#btn-delete-ok').addEventListener('click', async () => {
-    await onWipe();
-    for (const key of Object.keys(localStorage)) if (key.startsWith('lily.')) localStorage.removeItem(key);
+    if (await onWipe() === false) return;
+    for (const key of Object.keys(localStorage)) if (key.startsWith('lily.') || key === '_grecaptcha') localStorage.removeItem(key);
     setTimeout(() => location.reload(), 150); // die letzten Nachrichten müssen noch raus
   });
 

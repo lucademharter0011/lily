@@ -5,30 +5,16 @@
 // Sobald nichts mehr wartet, ist der Chat hier wieder weg. Namen und Profile stehen nie
 // drin, nur die Hashes der Geräte. Ohne DATA_DIR gibt es keinen Briefkasten.
 
-const fs = require('fs');
 const path = require('path');
+const { openDb, openOrReset } = require('./db');
 
 class Mailbox {
-  constructor(dir) {
-    // Erst hier laden: Ohne DATA_DIR läuft lily auch mit einem älteren Node.
-    const { DatabaseSync } = require('node:sqlite');
-    fs.mkdirSync(dir, { recursive: true });
-    this.db = new DatabaseSync(path.join(dir, 'chats.db'));
-    try {
-      this.prepare();
-    } catch (err) {
-      this.close(); // sonst bliebe die Datei offen
-      throw err;
-    }
+  constructor(file) {
+    this.db = openDb(file, (db) => this.prepare(db));
   }
 
-  prepare() {
-    this.db.exec(`
-      -- Zugestelltes soll sofort weg sein: überschreiben statt nur freigeben, und kein WAL,
-      -- denn darin blieben gelöschte Nachrichten noch lange stehen.
-      PRAGMA journal_mode = TRUNCATE;
-      PRAGMA secure_delete = ON;
-      PRAGMA foreign_keys = ON;
+  prepare(db) {
+    db.exec(`
       CREATE TABLE IF NOT EXISTS chats (
         id TEXT PRIMARY KEY, members TEXT NOT NULL, gone_by TEXT, at INTEGER NOT NULL
       );
@@ -40,12 +26,12 @@ class Mailbox {
       );
     `);
     this.sql = {
-      chat: this.db.prepare(`INSERT INTO chats (id, members, gone_by, at) VALUES (?, ?, ?, ?)
+      chat: db.prepare(`INSERT INTO chats (id, members, gone_by, at) VALUES (?, ?, ?, ?)
         ON CONFLICT (id) DO UPDATE SET members = excluded.members, gone_by = excluded.gone_by, at = excluded.at`),
-      forget: this.db.prepare('DELETE FROM chats WHERE id = ?'),
-      add: this.db.prepare('INSERT OR IGNORE INTO messages (chat, id, sender, at, content) VALUES (?, ?, ?, ?, ?)'),
-      remove: this.db.prepare('DELETE FROM messages WHERE chat = ? AND id = ? AND sender <> ?'),
-      clear: this.db.prepare('DELETE FROM messages WHERE chat = ?'),
+      forget: db.prepare('DELETE FROM chats WHERE id = ?'),
+      add: db.prepare('INSERT OR IGNORE INTO messages (chat, id, sender, at, content) VALUES (?, ?, ?, ?, ?)'),
+      remove: db.prepare('DELETE FROM messages WHERE chat = ? AND id = ? AND sender <> ?'),
+      clear: db.prepare('DELETE FROM messages WHERE chat = ?'),
     };
   }
 
@@ -99,27 +85,18 @@ class Mailbox {
   }
 }
 
-/** Ist die Datei kaputt, soll lily trotzdem starten. Die alte bleibt zum Nachsehen liegen. */
 function openMailbox(dir) {
   if (!dir) return null;
-  let box = null;
-  try {
-    box = new Mailbox(dir);
-    return { box, waiting: box.load() };
-  } catch (err) {
-    console.error('[Chats] Briefkasten nicht lesbar, beginne neu:', err.message);
+  const file = path.join(dir, 'chats.db');
+  return openOrReset(file, 'Chats', () => {
+    const box = new Mailbox(file);
     try {
-      box?.close();
-      const file = path.join(dir, 'chats.db');
-      for (const end of ['', '-wal', '-shm']) {
-        if (fs.existsSync(file + end)) fs.renameSync(file + end, `${file}.kaputt${end}`);
-      }
-      return { box: new Mailbox(dir), waiting: [] };
-    } catch (again) {
-      console.error('[Chats] Nachrichten warten nur im Arbeitsspeicher:', again.message);
-      return null;
+      return { box, waiting: box.load() };
+    } catch (err) {
+      box.close(); // sonst bliebe die Datei offen
+      throw err;
     }
-  }
+  });
 }
 
 module.exports = { openMailbox };

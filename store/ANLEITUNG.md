@@ -90,7 +90,8 @@ lily is a voice call app. When the user starts a call and then switches to anoth
 
 - Erhebt die App Daten? **Ja.** Verschlüsselt übertragen? **Ja.** Kann man die Löschung
   verlangen? **Ja**, Link: `https://lily-dating.onrender.com/datenschutz#loeschen`
-- Weitergabe an Dritte? **Nein.** Konto in der App? **Nein.**
+- Weitergabe an Dritte? **Nein.** (Google prüft die Anmeldung als Dienstleister.) Konto in der App? **Ja**,
+  mit Google oder Telefonnummer. Löschen: in der App unter Profil → „Meine Daten löschen“, Link wie oben
 
 | Datentyp | Nur kurz verarbeitet? | Nötig? | Zweck |
 | --- | --- | --- | --- |
@@ -100,7 +101,8 @@ lily is a voice call app. When the user starts a call and then switches to anoth
 | Andere personenbezogene Daten (Alter, Geschlecht) | Nein (Alter steht in Meldungen) | Ja | App-Funktion, Sicherheit |
 | Sprachaufnahmen (Prompts, Sprachnachrichten) | Nein (bis zur Zustellung gespeichert) | Nein | App-Funktion |
 | Fotos (eigene Sticker) | Nein (bis zur Zustellung gespeichert) | Nein | App-Funktion |
-| Telefonnummer (nur wenn man sie im Chat schickt) | Nein (bis zur Zustellung gespeichert) | Nein | App-Funktion |
+| Telefonnummer (Anmeldung per SMS oder im Chat geschickt) | Nein | Nein | App-Funktion, Kontoverwaltung, Betrugsprävention |
+| E-Mail-Adresse, Name, Nutzer-ID (Anmeldung mit Google) | Nein (nur ein Prüfwert der ID bleibt) | Nein | Kontoverwaltung |
 | Andere In-App-Nachrichten (Chat) | Nein (bis zur Zustellung gespeichert) | Nein | App-Funktion |
 | Andere von Nutzern erstellte Inhalte (Profiltexte, Meldungen) | Nein | Nein | App-Funktion, Sicherheit |
 | Geräte- oder andere IDs | Nein | Ja | Betrugsprävention, Sicherheit |
