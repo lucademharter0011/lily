@@ -25,9 +25,9 @@ const SECURITY_HEADERS = {
   'Content-Security-Policy': [
     "default-src 'self'",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https://*.giphy.com https://tile.openstreetmap.org",
+    "img-src 'self' data: blob: https://*.giphy.com",
     "media-src 'self' blob:",
-    "connect-src 'self' ws: wss: https://api.giphy.com",
+    "connect-src 'self' ws: wss: https://api.giphy.com https://tiles.openfreemap.org",
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",

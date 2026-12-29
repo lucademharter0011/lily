@@ -138,12 +138,11 @@ body::before {
 #btn-locate svg { width: 22px; height: 22px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }
 #btn-locate.busy svg { animation: locating 1s ease-in-out infinite alternate; }
 @keyframes locating { to { opacity: .25; } }
-.map { position: relative; height: 280px; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: #1b1a20; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.map { position: relative; height: 280px; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: #1a1523; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
 .map:active { cursor: grabbing; }
 .map:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.map-tiles { position: absolute; inset: 0; filter: invert(1) hue-rotate(180deg) brightness(.95) contrast(.85) saturate(.6); pointer-events: none; }
-.map-tiles img { position: absolute; top: 0; left: 0; max-width: none; transform-origin: 0 0; }
-.map-circle { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); border: 2px solid var(--accent); border-radius: 50%; background: rgba(255, 111, 168, .16); pointer-events: none; }
+.map canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.map-circle { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); border: 2px solid var(--accent); border-radius: 50%; background: rgba(255, 111, 168, .06); box-shadow: 0 0 14px rgba(255, 111, 168, .35), 0 0 0 1000px rgba(0, 0, 0, .28); pointer-events: none; }
 .map-pin { position: absolute; top: 50%; left: 50%; width: 36px; height: 36px; transform: translate(-50%, -92%); fill: var(--accent); stroke: #fff; stroke-width: 1.4; pointer-events: none; }
 .map-pin circle { fill: #fff; stroke: none; }
 .map-hint { display: none; position: absolute; left: 12px; right: 60px; top: 12px; margin: 0; padding: 8px 12px; border-radius: 12px; background: rgba(0, 0, 0, .75); font-size: 13px; line-height: 1.4; pointer-events: none; }
@@ -151,7 +150,8 @@ body::before {
 .map.empty .map-circle { display: none; }
 .map-zoom { position: absolute; top: 10px; right: 10px; display: grid; gap: 6px; }
 .map-zoom button { width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 12px; background: rgba(0, 0, 0, .75); color: var(--text); font-size: 20px; line-height: 1; cursor: pointer; }
-.map-source { position: absolute; right: 0; bottom: 0; padding: 3px 8px; border-top-left-radius: 8px; background: rgba(0, 0, 0, .75); color: #ddd; font-size: 11px; }
+.map-source { position: absolute; right: 0; bottom: 0; margin: 0; padding: 3px 8px; border-top-left-radius: 8px; background: rgba(0, 0, 0, .6); color: #cfc5d8; font-size: 10px; }
+.map-source a { color: inherit; text-decoration: none; }
 .place-list { margin: 0; padding: 4px; list-style: none; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
 .place-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 11px 10px; border-radius: 10px; }
 .place-list li[data-place] { cursor: pointer; }

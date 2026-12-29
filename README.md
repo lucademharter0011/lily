@@ -293,9 +293,10 @@ Neue Vorschläge kommen in `public/js/profile.js` (`PROMPTS`), neue Fragen in
 `server/games/questions.js` (`CATEGORIES`), neue Figuren für „Wer bin ich?“ in
 `server/games/whoami.js` (`CATEGORIES`).
 
-**Standort und Umkreis:** Die Karte (`public/js/map.js`) zeigt Bilder von OpenStreetMap. Das ist
-kostenlos, aber ohne Garantie: Bei vielen Nutzern braucht es einen bezahlten Anbieter
-(`TILES` in `map.js` und `img-src` in `server/index.js`). Der Standort wird schon auf dem
+**Standort und Umkreis:** Die Karte (`public/js/map.js`) zeichnet lily selbst aus
+den freien Daten von [OpenFreeMap](https://openfreemap.org). Farben und Beschriftung stehen in
+`mapstyle.js`, `maptile.js` liest das Datenformat. OpenFreeMap ist kostenlos und auch für
+kommerzielle Apps erlaubt, gibt aber keine Garantie. Der Standort wird schon auf dem
 Gerät auf etwa einen Kilometer gerundet. Die Ortssuche läuft auf dem eigenen Server (`server/places.js`,
 `server/data/orte.tsv`). Verbunden wird nur, wenn die Entfernung in beide Umkreise passt.
 Die andere Person sieht nur eine gerundete Entfernung. Die Ortsliste stammt von
