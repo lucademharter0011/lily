@@ -134,7 +134,7 @@ function setup(t) {
   const accounts = openAccounts(null);
   t.after(() => accounts.close());
   // Statt eines Ausweises schickt der Test einfach die Kennung
-  const tokens = { verify: async (id) => { if (id === 'kaputt') throw new Error('Google weg'); return id ? { provider: 'google', id } : null; } };
+  const tokens = { verify: async (id) => { if (id === 'kaputt') throw new Error('Google weg'); return id ? { provider: id.startsWith('g-') ? 'google' : 'phone', id } : null; } };
   const lobby = new Lobby({ skipCooldownMs: 0, login: { accounts, tokens } });
   const person = (n) => {
     const sent = [];
@@ -166,7 +166,7 @@ test('Ohne Anmeldung keine Suche, mit Anmeldung schon', async (t) => {
   a.join();
   assert.equal(a.last('queued'), undefined);
 
-  const session = await a.login('g-1');
+  const session = await a.login('+431');
   a.join();
   assert.ok(a.last('queued'));
   lobby.disconnect(a.client);
@@ -184,14 +184,14 @@ test('Ohne Anmeldung keine Suche, mit Anmeldung schon', async (t) => {
   late.identify(session);
   assert.equal(late.last('session').session, null, 'abgemeldete Sitzung gilt nicht mehr');
   for (let i = 0; i < 20; i++) await late.login('');
-  assert.equal(await late.login('g-1'), null, 'nicht beliebig oft probieren');
+  assert.equal(await late.login('+431'), null, 'nicht beliebig oft probieren');
 });
 
 test('Eine Sperre gilt für das Konto auf jedem Gerät, auch nach dem Löschen', async (t) => {
   const { lobby, person } = setup(t);
   const bad = person(1);
   bad.identify();
-  const session = await bad.login('g-böse');
+  const session = await bad.login('+436');
   bad.join();
   const other = person(2);
   other.identify(session);
@@ -204,7 +204,7 @@ test('Eine Sperre gilt für das Konto auf jedem Gerät, auch nach dem Löschen',
   assert.equal(other.last('session').session, null);
   const back = person(3);
   back.identify();
-  await back.login('g-böse');
+  await back.login('+436');
   back.join();
   assert.ok(back.last('banned'));
   assert.equal(back.last('queued'), undefined);
@@ -215,7 +215,7 @@ test('Konto löschen meldet alle Geräte ab und lässt nichts übrig', async (t)
   const a = person(1);
   const b = person(2);
   a.identify();
-  const session = await a.login('g-1');
+  const session = await a.login('+431');
   const { account } = a.client;
   b.identify(session);
   b.join();
@@ -224,6 +224,152 @@ test('Konto löschen meldet alle Geräte ab und lässt nichts übrig', async (t)
   assert.equal(lobby.queue.length, 0);
   assert.deepEqual(lobby.login.accounts.devices(account), []);
   assert.equal(lobby.login.accounts.resume(session), null);
+});
+
+test('Mit Google geht es erst weiter, wenn die Nummer bestätigt ist', async (t) => {
+  const { lobby, person } = setup(t);
+  const { accounts } = lobby.login;
+  const a = person(1);
+  a.identify();
+  await a.send({ type: 'login:phone', token: '+431' });
+  assert.equal(a.last('phone:ok'), undefined, 'ohne Anmeldung gibt es nichts zu bestätigen');
+  const session = await a.login('g-1');
+  assert.equal(a.last('session').phone, false);
+  a.join();
+  assert.equal(a.last('error').code, 'phone');
+  assert.equal(lobby.queue.length, 0);
+  await a.send({ type: 'login:phone', token: 'g-2' });
+  assert.equal(a.last('phone:ok'), undefined, 'ein zweites Google-Konto ist keine Nummer');
+
+  await a.send({ type: 'login:phone', token: '+431' });
+  assert.ok(a.last('phone:ok'));
+  a.join();
+  assert.ok(a.last('queued'));
+
+  const b = person(2);
+  b.identify(session);
+  b.join();
+  assert.equal(b.last('error'), undefined, 'gilt auf jedem Gerät');
+  const c = person(3);
+  await c.login('+431');
+  assert.equal(c.last('session').phone, true);
+  assert.equal(c.client.account, a.client.account, 'Nummer und Google führen ins selbe Konto');
+  assert.equal(accounts.linkPhone(a.client.account, '+439'), a.client.account);
+  await c.login('+439');
+  assert.notEqual(c.client.account, a.client.account, 'eine zweite Nummer kommt nicht dazu');
+});
+
+test('Hat die Nummer schon ein Konto, zieht Google samt Geräten und Sperre dorthin um', async (t) => {
+  const { lobby, person } = setup(t);
+  const { accounts } = lobby.login;
+  const old = person(1);
+  old.identify();
+  await old.login('+431');
+  const { account } = old.client;
+  const a = person(2);
+  a.identify();
+  const session = await a.login('g-1');
+  const twin = person(3);
+  twin.identify(session);
+  await a.send({ type: 'login:phone', token: '+431' });
+  assert.equal(a.client.account, account);
+  assert.equal(twin.client.account, account);
+  assert.equal(accounts.resume(session), account);
+  assert.equal(accounts.devices(account).length, 3);
+  const back = person(4);
+  await back.login('g-1');
+  assert.equal(back.client.account, account);
+  assert.equal(back.last('session').phone, true);
+
+  const bad = person(5);
+  bad.identify();
+  await bad.login('g-böse');
+  lobby.moderation.ban(bad.client.device, { name: 'Kim' });
+  await bad.send({ type: 'login:phone', token: '+431' });
+  old.join();
+  assert.ok(old.last('banned'), 'eine Sperre lässt sich mit einer anderen Nummer nicht abstreifen');
+});
+
+test('Löschen trennt Google und Nummer, das Gratis-Limit bleibt auf beiden Wegen', () => {
+  const accounts = openAccounts(null);
+  const google = { provider: 'google', id: 'g-1' };
+  const phone = { provider: 'phone', id: '+431' };
+  const { account } = accounts.login(google);
+  accounts.linkPhone(account, phone.id);
+  for (let i = 0; i < 7; i++) accounts.countSwipe(account);
+  accounts.remove(account);
+  const byPhone = accounts.login(phone).account;
+  assert.notEqual(byPhone, account);
+  assert.equal(accounts.swipes(byPhone), 7);
+  const again = accounts.login(google).account;
+  assert.equal(accounts.hasPhone(again), false, 'nach dem Löschen muss man die Nummer neu bestätigen');
+  assert.equal(accounts.linkPhone(again, phone.id), byPhone);
+  assert.equal(accounts.swipes(byPhone), 7);
+  accounts.close();
+});
+
+test('Im Profil: Nummer und Google-Konto ändern, das alte führt nicht mehr ins Konto', async (t) => {
+  const { lobby, person } = setup(t);
+  const a = person(1);
+  a.identify();
+  const session = await a.login('+431');
+  const { account } = a.client;
+  assert.equal(a.last('ways').google, null);
+  const first = a.last('ways').phone;
+  const b = person(2);
+  b.identify(session);
+  for (let i = 0; i < 5; i++) lobby.login.accounts.countSwipe(account);
+
+  await a.send({ type: 'account:change', token: '+432' });
+  assert.ok(a.last('account:changed'));
+  assert.notEqual(b.last('ways').phone, first, 'auch das andere Gerät erfährt es');
+  await a.send({ type: 'account:change', token: 'g-1' });
+  await a.send({ type: 'account:change', token: 'g-2' });
+  assert.ok(a.last('ways').google);
+
+  const login = async (id) => { const p = person(9); await p.login(id); return p; };
+  for (const id of ['+432', 'g-2']) assert.equal((await login(id)).client.account, account, id);
+  const old = await login('+431');
+  assert.notEqual(old.client.account, account, 'die alte Nummer fängt neu an');
+  assert.equal(old.last('session').phone, true);
+  assert.equal(lobby.login.accounts.swipes(old.client.account), 5, 'aber am selben Tag nicht mit neuen Gratis-Swipes');
+  assert.equal((await login('+431')).client.account, old.client.account);
+  const oldGoogle = await login('g-1');
+  assert.notEqual(oldGoogle.client.account, account);
+  assert.equal(oldGoogle.last('session').phone, false);
+
+  await a.send({ type: 'account:change', token: '+431' });
+  assert.equal(a.last('login:failed').reason, 'taken', 'gehört jetzt jemand anderem');
+  assert.equal((await login('+432')).client.account, account);
+  old.send({ type: 'account:delete' });
+  await a.send({ type: 'account:change', token: '+431' });
+  assert.equal(a.last('ways').phone, first, 'zurück zur ersten Nummer geht auch');
+  assert.equal((await login('+431')).client.account, account);
+  assert.notEqual((await login('+432')).client.account, account);
+
+  await a.send({ type: 'account:change', token: 'g-1' });
+  assert.equal(oldGoogle.client.account, account, 'eine Google-Anmeldung ohne Nummer geht darin auf');
+  assert.equal(lobby.login.accounts.resume(session), account);
+});
+
+test('Ändern geht nur angemeldet, mit Nummer und ohne Sperre', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const { lobby, person } = setup(t);
+  const a = person(1);
+  a.identify();
+  const refused = async (token) => {
+    const n = a.sent.length;
+    await a.send({ type: 'account:change', token });
+    assert.deepEqual(a.sent.slice(n), [{ type: 'login:failed' }]);
+  };
+  await refused('+431');
+  await a.login('g-1');
+  await refused('g-2');
+  await a.send({ type: 'login:phone', token: '+431' });
+  await refused('');
+  await refused('kaputt');
+  lobby.moderation.ban(a.client.device, { name: 'Kim' });
+  await refused('+432');
 });
 
 test('Google darf nur auf die Seite, wenn die Anmeldung eingeschaltet ist', async (t) => {

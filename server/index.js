@@ -10,6 +10,7 @@ const { Moderation } = require('./moderation');
 const { openMailbox } = require('./mailbox');
 const { openAccounts } = require('./accounts');
 const { FirebaseTokens } = require('./tokens');
+const { openBilling } = require('./billing');
 const { legalPages, moderationPage } = require('./pages');
 
 // Ein Gespräch aufzubauen braucht kurz viele Nachrichten, danach sind es wenige.
@@ -65,13 +66,14 @@ function messageBudget(burst, perSecond) {
   };
 }
 
-function createServer({ ice = new IceServers(), skipCooldownMs, env = {}, tokens } = {}) {
+function createServer({ ice = new IceServers(), skipCooldownMs, env = {}, tokens, stripe } = {}) {
   const projectId = (env.FIREBASE_PROJECT_ID || '').trim();
   const login = projectId ? { accounts: openAccounts(env.DATA_DIR), tokens: tokens || new FirebaseTokens(projectId) } : null;
+  const billing = openBilling(env, login, stripe);
   const headers = securityHeaders(login && googleHosts(projectId));
   const moderation = new Moderation({ dir: env.DATA_DIR });
   const mailbox = openMailbox(env.DATA_DIR);
-  const lobby = new Lobby({ skipCooldownMs, moderation, mailbox, login, giphyKey: (env.GIPHY_API_KEY || '').trim(), iceConfig: () => ice.config() });
+  const lobby = new Lobby({ skipCooldownMs, moderation, mailbox, login, billing, giphyKey: (env.GIPHY_API_KEY || '').trim(), iceConfig: () => ice.config() });
 
   const app = express();
   app.disable('x-powered-by');
@@ -80,7 +82,19 @@ function createServer({ ice = new IceServers(), skipCooldownMs, env = {}, tokens
     next();
   });
   app.use(express.static(path.join(__dirname, '..', 'public')));
-  app.use(legalPages(env));
+  if (billing) {
+    app.post('/stripe', express.raw({ type: '*/*', limit: '1mb' }), async (req, res) => {
+      if (!Buffer.isBuffer(req.body) || !billing.signed(req.body, req.get('stripe-signature'))) return res.sendStatus(400);
+      try {
+        await billing.webhook(JSON.parse(req.body));
+        return res.sendStatus(200);
+      } catch (err) {
+        console.error('[Abo] Nachricht von Stripe:', err.message);
+        return res.sendStatus(500); // Stripe versucht es später noch einmal
+      }
+    });
+  }
+  app.use(legalPages(env, { billing: Boolean(billing) }));
   app.use(moderationPage(moderation, env.ADMIN_PASSWORD));
   app.get('/health', (req, res) => res.json({ ok: true, online: lobby.onlineCount() }));
 

@@ -13,6 +13,7 @@ import { setupCallReactions } from './reactions.js';
 import { clips, promptClip } from './clips.js';
 import { setVoiceDemo, setVoiceLoader, cancelRecording, stopVoice } from './voice.js';
 import { setupLogin } from './login.js';
+import { setupPlan } from './plan.js';
 import { deviceId, blockedRefs, hasConsent, setupSafety, showBanned } from './safety.js';
 import { isNativeApp, isStoreApp, serverBase, setServerBase, wsUrl, localNetworkAllowed } from './server.js';
 import { nativePlugin, callService, prepareAudioRoute, openAppSettings } from './native.js';
@@ -266,10 +267,33 @@ function handle(msg) {
       checkConnection();
       break;
     case 'session':
-      login.onSession(msg.session);
+      login.onSession(msg);
+      break;
+    case 'account:delete-failed':
+      login.onDeleteFailed();
+      break;
+    case 'plan':
+      plan.update(msg);
+      break;
+    case 'limit':
+      goHome();
+      plan.reached(msg);
+      break;
+    case 'plan:url':
+      plan.page(msg.url);
+      break;
+    case 'plan:failed':
+      plan.failed();
+      break;
+    case 'phone:ok':
+    case 'account:changed':
+      login.onDone();
+      break;
+    case 'ways':
+      login.onWays(msg);
       break;
     case 'login:failed':
-      login.onFailed();
+      login.onFailed(msg.reason);
       break;
     case 'pong':
       serverPongs = true;
@@ -346,8 +370,9 @@ function handle(msg) {
       break;
     case 'error':
       goHome();
-      if (msg.code === 'login') {
-        login.forget(); // die Sitzung gilt nicht mehr
+      if (msg.code === 'login' || msg.code === 'phone') {
+        if (msg.code === 'login') login.forget(); // die Sitzung gilt nicht mehr
+        else login.phoneMissing();
         login.ensure().then((ok) => { if (ok) startWithMic(); });
       } else toast(msg.message);
       break;
@@ -925,8 +950,8 @@ $('#btn-home').addEventListener('click', () => {
 const safety = setupSafety({
   send,
   async onWipe() {
-    if (login.session() && !send({ type: 'account:delete' })) {
-      toast('Keine Verbindung. Dein Konto können wir nur löschen, wenn du online bist.');
+    if (!await login.deleteAccount()) {
+      toast('Dein Konto konnten wir gerade nicht löschen. Prüf deine Verbindung und versuch es noch einmal.', 5000);
       return false;
     }
     chats.leaveAll();
@@ -946,7 +971,11 @@ const safety = setupSafety({
   },
 });
 const login = setupLogin({ send, onChange: () => showAccount() });
-const showAccount = () => { $('#btn-logout').hidden = !login.session(); };
+const plan = setupPlan({ send });
+const showAccount = () => {
+  $('#btn-logout').hidden = !login.session();
+  if (!login.session()) plan.clear();
+};
 showAccount();
 const gifs = setupGifs();
 const reactions = setupCallReactions({ onReact: (e) => Boolean(state.call) && send({ type: 'react', e }) });
@@ -976,6 +1005,7 @@ function onBackButton() {
   }
   if (!hasConsent()) return void appPlugin.exitApp();
   if (open('#prompt-overlay')) return void promptEditor.closePicker();
+  if (open('#plan-overlay')) return void plan.close();
   if (open('#login-overlay')) return void login.cancel();
   if (open('#phone-overlay')) return void $('#btn-phone-cancel').click();
   if (open('#gif-overlay')) return void gifs.cancel();

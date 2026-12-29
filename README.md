@@ -156,9 +156,31 @@ Ort: `LILY_KEYS`). Er liegt absichtlich nicht im Projekt. **Unbedingt sichern.**
 | `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `CONTACT_EMAIL` | – | Angaben für Impressum, Datenschutz, Regeln und Kinderschutz. Zeilen der Anschrift mit `\|` trennen |
 | `ADMIN_PASSWORD`   | –                          | Passwort für `/moderation`, mindestens 12 Zeichen. Ohne gibt es die Seite nicht |
 | `DATA_DIR`         | –                          | Ordner, in dem Konten, Meldungen, Sperren und noch nicht zugestellte Nachrichten liegen (braucht Node 22.13 oder neuer). Ohne sind sie nach einem Neustart weg |
-| `FIREBASE_PROJECT_ID` | –                       | Schaltet die Anmeldung mit Google oder Handynummer ein (braucht Node 22.13 oder neuer). Ohne geht lily ohne Anmeldung, praktisch zu Hause |
+| `FIREBASE_PROJECT_ID` | –                       | Schaltet die Anmeldung mit Google oder Handynummer ein. Jedes Konto braucht eine per SMS bestätigte Nummer, dafür muss Firebase im Tarif Blaze laufen (braucht Node 22.13 oder neuer). Ohne geht lily ohne Anmeldung, praktisch zu Hause |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID` | – | Swipe-Limit (20 neue Leute am Tag) und Abo, siehe „Abo mit Stripe“. Fehlt eines davon oder die Anmeldung, ist alles gratis |
 | `SKIP_COOLDOWN_MS` | `600000` (10 Min.)         | Wie lange man jemanden nach „weiter“ nicht wieder trifft |
 | `LILY_SERVER`      | dieser PC, Port 3000       | Nur beim Bauen der Android-App: Server-Adresse, die in die App kommt |
+
+## Abo mit Stripe
+
+Erst alles im Testmodus von Stripe einrichten, dann dasselbe noch einmal mit den echten Schlüsseln.
+
+1. **Produkt** anlegen: „lily unbegrenzt“, 4,99 € im Monat, wiederkehrend. Die Preis-ID (`price_…`)
+   ist `STRIPE_PRICE_ID`. Betrag und Zeitraum müssen zu `server/billing.js` und `public/index.html`
+   passen, sonst verkauft lily nichts.
+2. **Kundenportal** einschalten (Einstellungen → Billing → Kundenportal): Kündigen zum Ende des
+   Zeitraums und Zahlungsmethode ändern erlauben.
+3. **Webhook** auf `https://<adresse>/stripe` mit `checkout.session.completed`,
+   `customer.subscription.created`, `customer.subscription.updated` und
+   `customer.subscription.deleted`. Das Signatur-Geheimnis (`whsec_…`) ist `STRIPE_WEBHOOK_SECRET`.
+4. Den **geheimen Schlüssel** (`sk_…`) als `STRIPE_SECRET_KEY` eintragen. Am besten einen
+   eingeschränkten (`rk_…`) mit Schreibrecht nur für Customers, Checkout Sessions, Subscriptions und
+   Customer Portal und Leserecht für Prices.
+
+Alle drei Werte nur bei Render eintragen, nie ins Repo.
+
+Ausprobieren auf dem eigenen Computer: Test-Schlüssel (`sk_test_…`) und Preis-ID in `.env` eintragen,
+dann `npm run abo:lokal`. Einen Webhook braucht es dafür nicht.
 
 ## Server ins Internet bringen
 

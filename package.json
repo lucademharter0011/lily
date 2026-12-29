@@ -8,6 +8,7 @@
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
     "test": "node --test",
+    "abo:lokal": "node scripts/abo-lokal.js",
     "android:sync": "node scripts/android.mjs sync",
     "android:open": "node scripts/android.mjs open",
     "android:run": "node scripts/android.mjs run",

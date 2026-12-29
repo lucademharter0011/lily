@@ -36,6 +36,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
           <span>Mikrofon an &amp; loslegen</span>
         </button>
+        <p class="hint" id="swipes-left" hidden></p>
         <p class="hint" id="start-hint">Deine Kamera bleibt aus, bis ihr beide nach rechts swipt.</p>
 
         <!-- Nur in der Android-App sichtbar -->
@@ -258,6 +259,25 @@
         <button type="submit" class="btn primary block">Fertig</button>
       </form>
 
+      <section class="plan-box" id="account-box" hidden>
+        <h2>Dein Konto</h2>
+        <p>Nur du siehst das. Andere sehen weder deine Nummer noch deine E-Mail-Adresse.</p>
+        <div class="account-row">
+          <div><small>Telefonnummer</small><b id="account-phone"></b></div>
+          <button type="button" class="btn small" id="btn-change-phone" aria-describedby="account-phone"></button>
+        </div>
+        <div class="account-row">
+          <div><small>E-Mail (Google)</small><b id="account-email"></b></div>
+          <button type="button" class="btn small" id="btn-change-email" aria-describedby="account-email"></button>
+        </div>
+      </section>
+
+      <section class="plan-box" id="plan-box" hidden>
+        <h2 id="plan-title"></h2>
+        <p id="plan-text"></p>
+        <button type="button" class="btn small block" id="btn-plan"></button>
+      </section>
+
       <div class="start-foot">
         <div>
           <button type="button" id="btn-feedback">Problem melden</button>
@@ -396,7 +416,7 @@
   <div class="overlay" id="delete-overlay" hidden>
     <div class="dialog">
       <h3>Meine Daten löschen?</h3>
-      <p>Dein Profil, deine Texte und Aufnahmen, deine eigenen Sticker, deine gespeicherten Chats, deine Zustimmung und die Liste blockierter Personen werden auf diesem Gerät gelöscht. Bist du angemeldet, löschen wir auch dein Konto. Das lässt sich nicht rückgängig machen.</p>
+      <p>Dein Profil, deine Texte und Aufnahmen, deine eigenen Sticker, deine gespeicherten Chats, deine Zustimmung und die Liste blockierter Personen werden auf diesem Gerät gelöscht. Bist du angemeldet, löschen wir auch dein Konto. Ein laufendes Abo endet damit sofort. Das lässt sich nicht rückgängig machen.</p>
       <button class="btn danger block" type="button" id="btn-delete-ok">Löschen</button>
       <button class="btn ghost block" type="button" id="btn-delete-cancel">Abbrechen</button>
     </div>
@@ -427,29 +447,44 @@
     <div class="dialog" role="dialog" aria-labelledby="login-title">
       <h2 id="login-title">Melde dich an</h2>
       <div class="login-step" id="login-start">
-        <p>So kommen Fakes und Gesperrte schwerer rein. Andere sehen weder deine E-Mail-Adresse noch deine Nummer.</p>
+        <p id="login-text"></p>
+        <div class="login-step" id="login-google">
         <button type="button" class="btn google block" id="btn-login-google">
           <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9C35.9 2.4 30.5 0 24 0 14.6 0 6.5 5.4 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M47 24.6c0-1.6-.2-3.1-.4-4.6H24v9h12.9c-.6 3-2.3 5.5-4.8 7.2l7.7 6C44.4 38 47 32 47 24.6z"/><path fill="#FBBC05" d="M10.5 28.6a14.5 14.5 0 0 1 0-9.2l-8-6.2a24 24 0 0 0 0 21.6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-4.9 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-8 6.2C6.5 42.6 14.6 48 24 48z"/></svg>
           <span>Mit Google anmelden</span>
         </button>
-        <p class="or"><span>oder</span></p>
+        <p class="or" id="login-or"><span>oder</span></p>
+        </div>
         <form class="login-step" id="login-phone" novalidate>
           <label class="field"><span>Handynummer mit Ländervorwahl</span>
             <input type="tel" name="phone" maxlength="30" placeholder="+43 660 1234567" autocomplete="tel" aria-describedby="login-error"></label>
           <button class="btn block" type="submit">Code per SMS schicken</button>
         </form>
-        <p class="login-small">Google prüft für uns, dass du es bist. Tippst du auf „Code per SMS schicken“, bist du einverstanden, dass deine Nummer an Google geht und Google sie auch gegen Missbrauch speichert. Mehr im <a data-page="datenschutz" target="_blank" rel="noopener">Datenschutz</a>. Zum Schutz vor Bots läuft reCAPTCHA. Dafür gelten Googles <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Datenschutzerklärung</a> und <a href="https://policies.google.com/terms" target="_blank" rel="noopener">Nutzungsbedingungen</a>.</p>
+        <p class="login-small" id="login-sms-note">Google prüft für uns, dass du es bist. Tippst du auf „Code per SMS schicken“, geht deine Nummer an Google, und Google speichert sie auch gegen Missbrauch. Mehr im <a data-page="datenschutz" target="_blank" rel="noopener">Datenschutz</a>. Zum Schutz vor Bots läuft reCAPTCHA. Dafür gelten Googles <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Datenschutzerklärung</a> und <a href="https://policies.google.com/terms" target="_blank" rel="noopener">Nutzungsbedingungen</a>.</p>
       </div>
       <form class="login-step" id="login-code" novalidate hidden>
         <p id="login-code-text"></p>
         <label class="field"><span>Code aus der SMS</span>
           <input name="code" inputmode="numeric" maxlength="8" placeholder="123456" autocomplete="one-time-code" aria-describedby="login-error"></label>
-        <button class="btn primary block" type="submit">Anmelden</button>
+        <button class="btn primary block" type="submit" id="btn-login-code">Anmelden</button>
         <button class="btn ghost block" type="button" id="btn-login-back">Andere Nummer oder neuer Code</button>
       </form>
       <p class="phone-error" id="login-error" role="alert" hidden></p>
       <button class="btn ghost block" type="button" id="btn-login-cancel">Abbrechen</button>
       <div id="login-captcha"></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="plan-overlay" hidden>
+    <div class="dialog" role="dialog" aria-labelledby="plan-dialog-title">
+      <h2 id="plan-dialog-title"></h2>
+      <p id="plan-dialog-text"></p>
+      <div class="plan-offer" id="plan-offer">
+        <b>4,99 € im Monat</b>
+        <span>Neue Leute ohne Limit. Das Abo verlängert sich jeden Monat, bis du kündigst. Das geht jederzeit unter „Profil“ und gilt zum Ende des bezahlten Monats.</span>
+      </div>
+      <button class="btn primary block" type="button" id="btn-plan-buy">Zahlungspflichtig abonnieren</button>
+      <button class="btn ghost block" type="button" id="btn-plan-close"></button>
     </div>
   </div>
 

@@ -673,6 +673,17 @@ body::before {
 .phone span { display: flex; flex-wrap: wrap; gap: 6px; }
 .phone :is(a, button) { padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text); font: 600 13px/1.4 var(--font); text-decoration: none; }
 .phone :is(a, button):hover { border-color: var(--accent); }
+.plan-box { display: grid; gap: 8px; margin: 20px 0; padding: 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); }
+.plan-box h2 { margin: 0; font-family: var(--serif); font-size: 20px; font-weight: 600; }
+.plan-box p { margin: 0 0 4px; color: var(--muted); font-size: 14px; }
+.account-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.account-row div { min-width: 0; }
+.account-row small { display: block; color: var(--muted); font-size: 13px; }
+.account-row b { font-weight: 600; overflow-wrap: anywhere; }
+.account-row .btn { flex: none; }
+.plan-offer { display: grid; gap: 6px; padding: 16px; border-radius: 16px; background: var(--surface-2); }
+.plan-offer b { font-size: 20px; }
+.plan-offer span { color: var(--muted); font-size: 13px; line-height: 1.45; }
 .login-step { display: grid; gap: 12px; }
 .btn.google { background: #fff; border-color: #fff; color: #1f1f1f; }
 .dialog .or { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 13px; }

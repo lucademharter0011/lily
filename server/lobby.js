@@ -15,6 +15,7 @@ const MAX_BLOCKED = 500;
 const MAX_RECENT = 3; // so viele frühere Gespräche kann man noch melden
 const MAX_FEEDBACK = 5; // je Verbindung
 const MAX_LOGINS = 10; // je Verbindung
+const MAX_PLAN_REQUESTS = 20; // je Verbindung
 const REASONS = ['Beleidigend', 'Unangemessen', 'Minderjährig', 'Fake/Spam', 'Sonstiges'];
 const MAX_PROMPTS = 6;
 const MAX_PROMPT_TITLE = 40;
@@ -83,7 +84,7 @@ function inRange(a, b) {
 }
 
 class Lobby {
-  constructor({ skipCooldownMs = DEFAULT_SKIP_COOLDOWN_MS, iceConfig = () => ({}), moderation = new Moderation(), giphyKey = '', mailbox = null, login = null } = {}) {
+  constructor({ skipCooldownMs = DEFAULT_SKIP_COOLDOWN_MS, iceConfig = () => ({}), moderation = new Moderation(), giphyKey = '', mailbox = null, login = null, billing = null } = {}) {
     this.skipCooldownMs = skipCooldownMs;
     this.iceConfig = iceConfig; // STUN/TURN-Server für das nächste Gespräch
     this.clients = new Map();
@@ -92,6 +93,8 @@ class Lobby {
     this.contacts = new Contacts({ mailbox }); // gespeicherte Chats nach einem Match
     this.moderation = moderation;
     this.login = login; // { accounts, tokens } – ohne geht es ohne Anmeldung (zu Hause, Tests)
+    this.billing = billing; // zählt Swipes und verkauft das Abo, null = alles gratis
+    if (billing) billing.onChange = (account) => this.sendPlan(account);
     this.giphyKey = giphyKey; // GIPHY verlangt, dass die Geräte selbst dort suchen
     moderation.onBan = () => this.kickBanned();
   }
@@ -110,6 +113,7 @@ class Lobby {
       device: null, // Hash der Geräte-Kennung, für Blockieren und Sperren
       account: null, // angemeldet mit diesem Konto
       logins: 0,
+      planRequests: 0,
       blocked: new Set(), // Kürzel blockierter Personen, gelten nur für dieses Gerät
       recent: [], // letzte Gespräche, damit man auch nach dem Auflegen melden kann
       reported: new Set(), // je Gespräch zählt nur eine Meldung
@@ -142,8 +146,12 @@ class Lobby {
         this.resume(client, msg.session);
         return this.openChats(client, msg.chats);
       case 'login': return this.signIn(client, msg.token);
+      case 'login:phone': return this.linkPhone(client, msg.token);
+      case 'account:change': return this.changeWay(client, msg.token);
       case 'logout': return this.signOut(client, msg.session);
       case 'account:delete': return this.deleteAccount(client);
+      case 'plan:buy': return this.planPage(client, 'buy');
+      case 'plan:manage': return this.planPage(client, 'manage');
       case 'ping': return client.send({ type: 'pong' });
       case 'cancel': return this.removeFromQueue(client);
       case 'signal': return this.relaySignal(client, msg.data);
@@ -179,6 +187,8 @@ class Lobby {
     if (!this.login || !session) return;
     client.account = this.login.accounts.resume(session, client.device);
     if (!client.account) client.send({ type: 'session', session: null }); // abgelaufen oder gelöscht
+    this.sendWays(client.account);
+    this.sendPlan(client.account);
   }
 
   async signIn(client, token) {
@@ -190,11 +200,62 @@ class Lobby {
       if (!who) return void client.send({ type: 'login:failed' });
       const { account, session } = this.login.accounts.login(who, client.device);
       client.account = account;
-      client.send({ type: 'session', session });
+      client.send({ type: 'session', session, phone: this.login.accounts.hasPhone(account) });
+      this.sendWays(account);
+      this.sendPlan(account);
     } catch (err) {
       console.error('[Anmeldung]', err.message);
       client.send({ type: 'login:failed' });
     }
+  }
+
+  // Nach der Google-Anmeldung: die eigene Nummer per SMS bestätigen
+  async linkPhone(client, token) {
+    if (!this.login || !client.account || client.logins >= MAX_LOGINS) return void client.send({ type: 'login:failed' });
+    client.logins++;
+    try {
+      const who = await this.login.tokens.verify(token);
+      if (!this.clients.has(client.id)) return;
+      const before = client.account;
+      if (!before || who?.provider !== 'phone') return void client.send({ type: 'login:failed' });
+      const account = this.login.accounts.linkPhone(before, who.id);
+      for (const other of this.clients.values()) if (other.account === before) other.account = account;
+      client.send({ type: 'phone:ok' });
+      this.sendWays(account);
+      this.sendPlan(account);
+    } catch (err) {
+      console.error('[Nummer]', err.message);
+      client.send({ type: 'login:failed' });
+    }
+  }
+
+  // Im Profil: neue Nummer oder anderes Google-Konto
+  async changeWay(client, token) {
+    if (!this.login || !client.account || client.logins >= MAX_LOGINS) return void client.send({ type: 'login:failed' });
+    client.logins++;
+    try {
+      const who = await this.login.tokens.verify(token);
+      if (!this.clients.has(client.id)) return;
+      const { accounts } = this.login;
+      // Gesperrte dürfen ihre Nummer nicht freibekommen, und ohne Nummer geht es über login:phone.
+      if (!who || !client.account || !accounts.hasPhone(client.account) || this.banOf(client)) return void client.send({ type: 'login:failed' });
+      const { account } = client;
+      const old = [...this.clients.values()].filter((other) => other.account);
+      if (!accounts.change(account, who)) return void client.send({ type: 'login:failed', reason: 'taken' });
+      for (const other of old) if (!accounts.exists(other.account)) other.account = account;
+      client.send({ type: 'account:changed' });
+      this.sendWays(account);
+    } catch (err) {
+      console.error('[Konto ändern]', err.message);
+      client.send({ type: 'login:failed' });
+    }
+  }
+
+  /** Welche Anmeldewege das Konto hat, für alle seine Geräte */
+  sendWays(account) {
+    if (!account) return;
+    const ways = this.login.accounts.ways(account);
+    for (const client of this.clients.values()) if (client.account === account) client.send({ type: 'ways', ...ways });
   }
 
   signOut(client, session) {
@@ -204,15 +265,46 @@ class Lobby {
     client.account = null;
   }
 
-  deleteAccount(client) {
+  async deleteAccount(client) {
     const { account } = client;
     if (!this.login || !account) return;
+    try {
+      if (this.billing) await this.billing.cancelAll(account);
+    } catch (err) {
+      console.error('[Abo] Kündigen beim Löschen:', err.message);
+      return void client.send({ type: 'account:delete-failed' });
+    }
     this.login.accounts.remove(account, { keep: Boolean(this.banOf(client)) });
     for (const other of this.clients.values()) {
       if (other.account !== account) continue;
       this.leave(other);
       other.account = null;
       other.send({ type: 'session', session: null });
+    }
+  }
+
+  // ---------- Swipe-Limit und Abo ----------
+
+  sendPlan(account) {
+    if (!this.billing || !account) return;
+    const plan = this.billing.status(account);
+    for (const client of this.clients.values()) if (client.account === account) client.send({ type: 'plan', ...plan });
+  }
+
+  refuseAtLimit(client) {
+    if (!this.billing || this.billing.mayMeet(client.account)) return false;
+    client.send({ type: 'limit', ...this.billing.status(client.account) });
+    return true;
+  }
+
+  async planPage(client, action) {
+    if (!this.billing || !client.account || !this.login.accounts.hasPhone(client.account) || client.planRequests >= MAX_PLAN_REQUESTS) return void client.send({ type: 'plan:failed' });
+    client.planRequests++;
+    try {
+      client.send({ type: 'plan:url', url: await this.billing[action](client.account) });
+    } catch (err) {
+      console.error('[Abo]', err.message);
+      client.send({ type: 'plan:failed' });
     }
   }
 
@@ -233,6 +325,10 @@ class Lobby {
       client.send({ type: 'error', code: 'login', message: 'lily braucht jetzt eine Anmeldung. Bitte hol dir die neue Version.' });
       return;
     }
+    if (this.login && !this.login.accounts.hasPhone(client.account)) {
+      client.send({ type: 'error', code: 'phone', message: 'lily braucht jetzt deine Handynummer. Bitte lade die Seite neu.' });
+      return;
+    }
     const profile = rawProfile ? validateProfile(rawProfile, client.clips) : client.profile;
     if (!profile) {
       client.send({ type: 'error', message: 'Bitte gib einen Namen, dein Alter (18+) und deine Vorlieben an.' });
@@ -246,7 +342,7 @@ class Lobby {
 
   enqueue(client) {
     this.removeFromQueue(client);
-    if (this.refuseBanned(client)) return;
+    if (this.refuseBanned(client) || this.refuseAtLimit(client)) return;
     const partner = this.queue.find((other) => this.compatible(client, other));
     if (partner) {
       this.removeFromQueue(partner);
@@ -316,6 +412,10 @@ class Lobby {
         partner: this.publicProfile(other, me),
         ...ice,
       });
+      if (this.billing) {
+        this.billing.count(me.account);
+        this.sendPlan(me.account);
+      }
     }
   }
 

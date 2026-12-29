@@ -24,6 +24,14 @@ services:
       # lily ohne Anmeldung. Die übrigen (öffentlichen) Angaben stehen in public/js/login.js.
       - key: FIREBASE_PROJECT_ID
         value: lily-dating
+      # Abo über Stripe. Erst wenn alle drei eingetragen sind, gibt es das Swipe-Limit und das Abo.
+      # Nur bei Render eintragen, nie hier! Anleitung: README.md, Abschnitt „Abo mit Stripe“.
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: STRIPE_PRICE_ID
+        sync: false
       # Gespräche nur über TURN, damit Fremde keine IP-Adressen voneinander sehen.
       - key: RELAY_ONLY
         value: "1"

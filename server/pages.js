@@ -43,7 +43,7 @@ function layout(title, body, { nav = true } = {}) {
 </html>`;
 }
 
-function legalPages(env) {
+function legalPages(env, { billing = false } = {}) {
   const router = express.Router();
   const missing = '<mark>noch nicht eingetragen</mark>';
   const email = (env.CONTACT_EMAIL || '').trim();
@@ -54,6 +54,7 @@ function legalPages(env) {
   };
   for (const [slug, title] of Object.entries(PAGES)) {
     const html = fs.readFileSync(path.join(__dirname, 'pages', `${slug}.html`), 'utf8')
+      .replace(/<!--abo-->([\s\S]*?)<!--\/abo-->/g, billing ? '$1' : '') // nur, wenn es das Abo gibt
       .replace(/\{\{(\w+)\}\}/g, (_, key) => values[key]);
     router.get(`/${slug}`, (req, res) => res.send(layout(title, html)));
   }

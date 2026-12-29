@@ -121,8 +121,11 @@ export function setupSafety({ send, onAvoid, onWipe }) {
 
   $('#btn-delete').addEventListener('click', () => { wipe.hidden = false; });
   $('#btn-delete-cancel').addEventListener('click', () => { wipe.hidden = true; });
-  $('#btn-delete-ok').addEventListener('click', async () => {
-    if (await onWipe() === false) return;
+  $('#btn-delete-ok').addEventListener('click', async ({ target }) => {
+    target.disabled = true;
+    const ok = await onWipe();
+    target.disabled = false;
+    if (ok === false) return;
     for (const key of Object.keys(localStorage)) if (key.startsWith('lily.') || key === '_grecaptcha') localStorage.removeItem(key);
     setTimeout(() => location.reload(), 150); // die letzten Nachrichten müssen noch raus
   });
