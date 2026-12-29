@@ -5,9 +5,9 @@ services:
     name: lily-dating
     runtime: node
     region: frankfurt
-    # Kostenlos. Schläft nach 15 Minuten ohne Besucher ein und braucht dann etwa eine
-    # Minute zum Aufwachen. Für echten Betrieb „0.5c-512mb“ eintragen (kostet Geld).
-    plan: free
+    # Bezahlter Plan (Ende 2026: 7 $ im Monat). Nicht auf „free“ stellen: Render übernimmt
+    # diese Datei bei jedem Abgleich (Blueprint Sync), und ohne bezahlten Plan gibt es keine Festplatte.
+    plan: 0.5c-512mb
     branch: main
     buildCommand: npm ci --omit=dev
     startCommand: node server/index.js
@@ -17,6 +17,9 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "24"
+      # Ordner auf der Festplatte (siehe unten) für Meldungen und Sperren.
+      - key: DATA_DIR
+        value: /data
       # Gespräche nur über TURN, damit Fremde keine IP-Adressen voneinander sehen.
       - key: RELAY_ONLY
         value: "1"
@@ -40,9 +43,9 @@ services:
       # Passwort für /moderation. Render denkt sich eines aus, es steht dann unter Environment.
       - key: ADMIN_PASSWORD
         generateValue: true
-    # Meldungen und Sperren dauerhaft speichern. Geht nur mit einem bezahlten Plan, deshalb
-    # auskommentiert. Dazu oben unter envVars DATA_DIR mit dem Wert /data ergänzen.
-    # disk:
-    #   name: lily-daten
-    #   mountPath: /data
-    #   sizeGB: 1
+    # Meldungen und Sperren bleiben hier über Neustarts erhalten (0,25 $ je GB im Monat).
+    # Die Größe lässt sich später nur erhöhen, nicht verkleinern.
+    disk:
+      name: lily-daten
+      mountPath: /data
+      sizeGB: 1

@@ -201,8 +201,9 @@ $env:LILY_SERVER = 'https://lily-dating.onrender.com'; npm run android:apk
   bei Render **Manual Deploy → Deploy latest commit** online. Von selbst geht das erst,
   wenn das GitHub-Konto bei Render verbunden ist. Laufende Gespräche brechen dabei ab, die
   Leute landen wieder in der Suche.
-- Der kostenlose Render-Plan schläft nach 15 Minuten ohne Besucher ein und braucht dann
-  etwa eine Minute. Für echten Betrieb in `render.yaml` einen bezahlten Plan eintragen.
+- lily läuft bei Render auf dem bezahlten Plan `0.5c-512mb` mit 1 GB Festplatte unter
+  `/data`. Der Server schläft dadurch nicht mehr ein. Mit Festplatte ist er bei jedem neuen
+  Stand kurz nicht erreichbar, weil Render den alten erst beendet.
 - Bei Cloudflare sind 1.000 GB im Monat frei, danach kostet jedes GB 0,05 Dollar
   (Stand Dezember 2026).
 - Der Server hält alles im Speicher, also nur **eine** Instanz laufen lassen. Dauerhaft
