@@ -28,6 +28,12 @@ test('Ortssuche: Umlaute, Schreibweisen und wichtige Städte zuerst', () => {
   assert.ok(searchPlaces('ber').length <= 6);
 });
 
+test('Ortssuche: auch auf Englisch, Spanisch und Russisch', () => {
+  const wanted = { Вена: 'Wien', Кёльн: 'Köln', кельн: 'Köln', мюнх: 'München', Дармштадт: 'Darmstadt', Вупперталь: 'Wuppertal', Viena: 'Wien', Colonia: 'Köln', Cologne: 'Köln', Múnich: 'München', Прага: 'Prag', Londres: 'London' };
+  for (const [q, name] of Object.entries(wanted)) assert.equal(first(q)?.name, name, q);
+  assert.deepEqual(searchPlaces('ъъъъ'), []);
+});
+
 test('Ortssuche: Unsinn ergibt nichts', () => {
   for (const q of ['', 'x', '  ', '<b>', 'qqqqqq', null, 5, {}, '.*']) assert.deepEqual(searchPlaces(q), []);
 });

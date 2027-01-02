@@ -1,6 +1,7 @@
 // Gespeicherte Chats: Nach dem Match noch einmal nach rechts gewischt.
 // Der Verlauf liegt nur auf diesem Gerät. Der Server reicht Nachrichten weiter.
 
+import { t, locale } from './i18n.js';
 import { $, $$, esc, toast, showScreen, currentScreen } from './ui.js';
 import { clips, chatClip } from './clips.js';
 import { gifHtml, isSticker } from './gifs.js';
@@ -24,10 +25,10 @@ function load() {
 }
 
 export const newId = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('');
-const timeText = (at) => new Date(at).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+const timeText = (at) => new Date(at).toLocaleString(locale, { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 // Für die Liste und Hinweise
-const preview = (m) => (m.audio ? '🎤 Sprachnachricht' : m.image ? 'Sticker' : m.gif ? (isSticker(m.gif) ? 'Sticker' : 'GIF') : m.phone ? '📞 Telefonnummer' : m.text);
+const preview = (m) => (m.audio ? t('🎤 Sprachnachricht') : m.image ? t('Sticker') : m.gif ? (isSticker(m.gif) ? t('Sticker') : t('GIF')) : m.phone ? t('📞 Telefonnummer') : m.text);
 
 /**
  * send(msg) -> true, wenn die Nachricht rausging
@@ -60,7 +61,7 @@ export function setupChats({ send, pickGif, onReport }) {
     try {
       localStorage.setItem(KEY, JSON.stringify(list));
     } catch {
-      toast('Der Speicher ist voll. Lösche alte Chats, sonst gehen Nachrichten verloren.');
+      toast(t('Der Speicher ist voll. Lösche alte Chats, sonst gehen Nachrichten verloren.'));
     }
     render();
   }
@@ -96,7 +97,7 @@ export function setupChats({ send, pickGif, onReport }) {
     $('#btn-chats-back').hidden = !chat;
     $('#btn-chat-report').hidden = !chat;
     deleteBtn.hidden = !chat;
-    $('#chats-title').textContent = chat ? chat.name : 'Deine Chats';
+    $('#chats-title').textContent = chat ? chat.name : t('Deine Chats');
     if (chat) renderChat(chat);
     else renderList();
   }
@@ -104,15 +105,15 @@ export function setupChats({ send, pickGif, onReport }) {
   function renderList() {
     $('#contacts').innerHTML = [...list].sort((a, b) => b.at - a.at).map((c) => {
       const last = c.messages.at(-1);
-      const line = c.ended ? 'Chat beendet'
-        : !c.active ? `Wartet darauf, dass ${c.name} den Chat auch behält`
-          : last ? `${last.me ? 'Du: ' : ''}${preview(last)}` : 'Schreib die erste Nachricht';
+      const line = c.ended ? t('Chat beendet')
+        : !c.active ? t`Wartet darauf, dass ${c.name} den Chat auch behält`
+          : last ? `${last.me ? t('Du: ') : ''}${preview(last)}` : t('Schreib die erste Nachricht');
       return `<li><button type="button" class="contact" data-open="${esc(c.id)}">
         <i aria-hidden="true">${esc([...c.name][0])}</i>
         <span><b>${esc(c.name)}, ${esc(c.age)}</b><small>${esc(line)}</small></span>
         ${c.unread ? `<em class="badge">${c.unread}</em>` : ''}
-      </button><button type="button" class="icon-btn" data-delete="${esc(c.id)}" title="Chat löschen" aria-label="Chat mit ${esc(c.name)} löschen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></li>`;
-    }).join('') || '<li class="chat-empty">Noch keine Chats. Wisch nach einem Match noch einmal nach rechts.</li>';
+      </button><button type="button" class="icon-btn" data-delete="${esc(c.id)}" title="${t('Chat löschen')}" aria-label="${t`Chat mit ${esc(c.name)} löschen`}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button></li>`;
+    }).join('') || `<li class="chat-empty">${t('Noch keine Chats. Wisch nach einem Match noch einmal nach rechts.')}</li>`;
   }
 
   function renderChat(chat) {
@@ -120,21 +121,21 @@ export function setupChats({ send, pickGif, onReport }) {
     const body = (m) => (m.audio ? voiceHtml(chatClip(chat.id, m.id), m.audio.secs) : m.image ? imageHtml(chatClip(chat.id, m.id), m.image) : m.gif ? gifHtml(m.gif) : m.phone ? phoneHtml(m) : esc(m.text));
     const canReact = canWrite(chat);
     const reacted = (m) => [m.mine, m.theirs].filter(Boolean).join('');
-    const smiley = (m) => (canReact ? `<button type="button" class="react-btn" data-react-to="${esc(m.id)}" title="Reagieren" aria-label="Auf diese Nachricht reagieren" aria-expanded="${reactTo === m.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14q4 4 8 0M9 9.5v.5M15 9.5v.5"/></svg></button>` : '');
+    const smiley = (m) => (canReact ? `<button type="button" class="react-btn" data-react-to="${esc(m.id)}" title="${t('Reagieren')}" aria-label="${t('Auf diese Nachricht reagieren')}" aria-expanded="${reactTo === m.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14q4 4 8 0M9 9.5v.5M15 9.5v.5"/></svg></button>` : '');
     const key = `${chat.id}/${chat.messages.at(-1)?.id}`;
     const scroll = key === shownKey ? ul.scrollTop : null;
     shownKey = key;
     ul.innerHTML = chat.messages.map((m) => `<li class="${m.me ? 'me' : 'them'}${m.gif || m.image ? ' has-gif' : ''}${m.image || (m.gif && isSticker(m.gif)) ? ' has-sticker' : ''}">
-      ${body(m)}${reacted(m) ? `<span class="reacted" aria-label="Reaktionen: ${esc(reacted(m))}">${esc(reacted(m))}</span>` : ''}
-      <small>${timeText(m.at)}${m.me && !m.sent ? ' · noch nicht zugestellt' : ''}${smiley(m)}</small>
+      ${body(m)}${reacted(m) ? `<span class="reacted" aria-label="${t`Reaktionen: ${esc(reacted(m))}`}">${esc(reacted(m))}</span>` : ''}
+      <small>${timeText(m.at)}${m.me && !m.sent ? t(' · noch nicht zugestellt') : ''}${smiley(m)}</small>
       ${canReact && reactTo === m.id ? `<span class="react-row" data-mine="${esc(m.mine || '')}">${reactionButtons()}</span>` : ''}</li>`).join('')
-      || '<li class="chat-empty">Hier könnt ihr euch weiter schreiben.</li>';
+      || `<li class="chat-empty">${t('Hier könnt ihr euch weiter schreiben.')}</li>`;
     loadImages(ul);
     ul.scrollTop = scroll ?? ul.scrollHeight; // beim Reagieren nicht wegspringen
     paintVoices();
     $('#saved-note').innerHTML = chat.ended
-      ? `${esc(chat.name)} hat den Chat beendet. <button type="button" class="link-btn" data-delete="${esc(chat.id)}">Chat löschen</button>`
-      : `Sobald ${esc(chat.name)} den Chat auch behält, könnt ihr euch schreiben.`;
+      ? `${t`${esc(chat.name)} hat den Chat beendet.`} <button type="button" class="link-btn" data-delete="${esc(chat.id)}">${t('Chat löschen')}</button>`
+      : t`Sobald ${esc(chat.name)} den Chat auch behält, könnt ihr euch schreiben.`;
   }
 
   function show(id) {
@@ -250,7 +251,7 @@ export function setupChats({ send, pickGif, onReport }) {
 
   function tooManyWaiting(chat) {
     if (chat.messages.filter((m) => m.me && (m.audio || m.image) && !m.sent).length < MAX_WAITING) return false;
-    toast(`Warte, bis ${chat.name} deine letzten Sprachnachrichten und Sticker bekommen hat.`);
+    toast(t`Warte, bis ${chat.name} deine letzten Sprachnachrichten und Sticker bekommen hat.`);
     return true;
   }
 
@@ -259,7 +260,7 @@ export function setupChats({ send, pickGif, onReport }) {
       await clips.put(key, clip);
       return true;
     } catch {
-      toast('Das ließ sich nicht speichern. Ist der Speicher voll?');
+      toast(t('Das ließ sich nicht speichern. Ist der Speicher voll?'));
       return false;
     }
   }
@@ -274,7 +275,7 @@ export function setupChats({ send, pickGif, onReport }) {
     if (!canWrite(chat) || recording) return;
     if (tooManyWaiting(chat)) return;
     recording = chat.id;
-    $('#saved-recorder time').textContent = 'Mikrofon startet …';
+    $('#saved-recorder time').textContent = t('Mikrofon startet …');
     showRecorder(true);
     startRecording({
       maxSecs: MAX_AUDIO_SECS,
@@ -300,8 +301,8 @@ export function setupChats({ send, pickGif, onReport }) {
     const chat = find(id);
     if (!chat) return;
     deleteId = id;
-    $('#chat-delete-title').textContent = `Chat mit ${chat.name} löschen?`;
-    $('#chat-delete-text').textContent = `Alle Nachrichten verschwinden von deinem Gerät.${chat.ended ? '' : ` ${chat.name} sieht, dass du den Chat beendet hast, und kann dir nicht mehr schreiben.`} Das lässt sich nicht rückgängig machen.`;
+    $('#chat-delete-title').textContent = t`Chat mit ${chat.name} löschen?`;
+    $('#chat-delete-text').textContent = t`Alle Nachrichten verschwinden von deinem Gerät.${chat.ended ? '' : t` ${chat.name} sieht, dass du den Chat beendet hast, und kann dir nicht mehr schreiben.`} Das lässt sich nicht rückgängig machen.`;
     deleteBox.hidden = false;
   }
   deleteBtn.addEventListener('click', () => askDelete(openId));
@@ -309,7 +310,7 @@ export function setupChats({ send, pickGif, onReport }) {
   $('#btn-chat-delete-cancel').addEventListener('click', () => { deleteBox.hidden = true; });
   $('#btn-chat-delete-ok').addEventListener('click', () => {
     deleteBox.hidden = true;
-    toast(remove(deleteId) ? 'Chat gelöscht.' : 'Keine Verbindung. Versuch es bitte gleich noch einmal.');
+    toast(remove(deleteId) ? t('Chat gelöscht.') : t('Keine Verbindung. Versuch es bitte gleich noch einmal.'));
   });
 
   // ---------- Server ----------
@@ -349,7 +350,7 @@ export function setupChats({ send, pickGif, onReport }) {
       case 'chat:active':
         if (chat.active) return;
         chat.active = true;
-        toast(`${chat.name} hat euren Chat auch behalten. Schreibt euch!`);
+        toast(t`${chat.name} hat euren Chat auch behalten. Schreibt euch!`);
         break;
       case 'chat:msg':
         if ((msg.audio || msg.image) && !chat.messages.some((m) => m.id === msg.id)) {
@@ -357,7 +358,7 @@ export function setupChats({ send, pickGif, onReport }) {
           try {
             await clips.put(chatClip(chat.id, msg.id), msg.audio || msg.image);
           } catch {
-            toast('Eine Nachricht passt nicht mehr in den Speicher. Lösche alte Chats.');
+            toast(t('Eine Nachricht passt nicht mehr in den Speicher. Lösche alte Chats.'));
             return;
           }
           chat = find(msg.chat); // inzwischen gelöscht?
@@ -368,7 +369,7 @@ export function setupChats({ send, pickGif, onReport }) {
           const m = chat.messages.find((x) => x.id === msg.react.to);
           if (!m || (m.theirs || '') === msg.react.e) return;
           m.theirs = msg.react.e;
-          if (m.theirs && !visible(chat.id)) toast(`${chat.name} reagiert mit ${m.theirs}`);
+          if (m.theirs && !visible(chat.id)) toast(t`${chat.name} reagiert mit ${m.theirs}`);
           break;
         }
         if (chat.messages.some((m) => m.id === msg.id)) return; // schon da, nur die Quittung ging verloren
@@ -432,7 +433,7 @@ export function setupChats({ send, pickGif, onReport }) {
         if (!m.image) return { ...m, id, sent: true };
         const key = chatClip(person.call, id);
         rememberImage(key, m.image);
-        clips.put(key, m.image).catch(() => toast('Ein Sticker ließ sich nicht speichern. Ist der Speicher voll?'));
+        clips.put(key, m.image).catch(() => toast(t('Ein Sticker ließ sich nicht speichern. Ist der Speicher voll?')));
         return { ...m, id, sent: true, image: { w: m.image.w, h: m.image.h } };
       });
       list.push({

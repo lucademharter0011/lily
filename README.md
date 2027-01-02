@@ -163,6 +163,15 @@ Ort: `LILY_KEYS`). Er liegt absichtlich nicht im Projekt. **Unbedingt sichern.**
 | `SKIP_COOLDOWN_MS` | `600000` (10 Min.)         | Wie lange man jemanden nach „weiter“ nicht wieder trifft |
 | `LILY_SERVER`      | dieser PC, Port 3000       | Nur beim Bauen der Android-App: Server-Adresse, die in die App kommt |
 
+## Sprachen
+
+lily gibt es auf Deutsch, Englisch, Spanisch und Russisch. Beim ersten Start gilt die Sprache des Geräts, sonst Englisch. Umstellen geht unter „Profil“.
+
+- Im Programm steht immer der deutsche Text: `t('Abbrechen')` oder `` t`${name} ist dran` ``. Die Übersetzungen liegen in `public/js/lang/`. Fehlt dort etwas, bleibt es deutsch, und `test/lang.test.js` schlägt an.
+- Der Server schickt Fragen, Begriffe und Fehler auf Deutsch, jedes Gerät übersetzt sie selbst. So können zwei Leute mit verschiedenen Sprachen zusammen spielen.
+- Die Rechtsseiten liegen in `server/pages/en`, `es` und `ru`. Verbindlich ist die deutsche Fassung. Änderst du sie, ändere die anderen mit.
+- Nur auf Deutsch gibt es AGB, Widerruf, Kündigung, die Kaufbestätigung und die Moderationsseite.
+
 ## Anmeldung
 
 Google ist mit `FIREBASE_PROJECT_ID` an. Die anderen beiden erscheinen erst, wenn sie eingerichtet sind:

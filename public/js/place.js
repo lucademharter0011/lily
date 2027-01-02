@@ -1,13 +1,14 @@
 // Standort und Umkreis im Profil: per GPS, über die Ortssuche oder durch Schieben der Karte.
 // Gemerkt wird { lat, lon, name }, auf etwa einen Kilometer gerundet. Die Orte kennt der Server.
 
+import { t, regionText } from './i18n.js';
 import { $, esc, toast } from './ui.js';
 import { createMap } from './map.js';
 
 const RANGES = [10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200, 300, 500, 0]; // km, 0 = überall
 
-export const rangeText = (km) => (km ? `${km} km` : 'Überall');
-export const distanceText = (km) => (km ? `etwa ${km} km entfernt` : 'in deiner Nähe');
+export const rangeText = (km) => (km ? `${km} km` : t('Überall'));
+export const distanceText = (km) => (km ? t`etwa ${km} km entfernt` : t('in deiner Nähe'));
 
 const round = (n) => Math.round(n * 100) / 100;
 const valid = (p) => Boolean(p) && Number.isFinite(p.lat) && Number.isFinite(p.lon) && typeof p.name === 'string' && p.name !== '';
@@ -29,7 +30,7 @@ export function setupPlace({ send, onChange }) {
   function showPlace() {
     $('#map').classList.toggle('empty', !place);
     input.value = place ? place.name : '';
-    input.setCustomValidity(place ? '' : 'Bitte gib an, wo du bist: mit dem Standort-Knopf, der Suche oder auf der Karte.');
+    input.setCustomValidity(place ? '' : t('Bitte gib an, wo du bist: mit dem Standort-Knopf, der Suche oder auf der Karte.'));
   }
 
   function showRange() {
@@ -53,14 +54,14 @@ export function setupPlace({ send, onChange }) {
   /** Stelle ohne Namen (GPS oder Karte): Der Server nennt den nächsten Ort. */
   function moveTo({ lat, lon }, recenter) {
     const spot = { lat: round(lat), lon: round(lon) };
-    set({ ...spot, name: 'Dein Standort' }, recenter);
+    set({ ...spot, name: t('Dein Standort') }, recenter);
     send({ type: 'place:near', ...spot });
   }
 
   // ---------- Eigener Standort ----------
 
   locate.addEventListener('click', () => {
-    if (!navigator.geolocation) return void toast('Dein Gerät kennt seinen Standort nicht. Such deine Stadt oder schieb die Karte.');
+    if (!navigator.geolocation) return void toast(t('Dein Gerät kennt seinen Standort nicht. Such deine Stadt oder schieb die Karte.'));
     locate.disabled = true;
     locate.classList.add('busy');
     const finish = () => {
@@ -73,8 +74,8 @@ export function setupPlace({ send, onChange }) {
     }, (err) => {
       finish();
       toast(err.code === err.PERMISSION_DENIED
-        ? 'lily darf deinen Standort nicht sehen. Erlaube es in den Einstellungen, such deine Stadt oder schieb die Karte.'
-        : 'Dein Standort ließ sich nicht bestimmen. Such deine Stadt oder schieb die Karte.', 5000);
+        ? t('lily darf deinen Standort nicht sehen. Erlaube es in den Einstellungen, such deine Stadt oder schieb die Karte.')
+        : t('Dein Standort ließ sich nicht bestimmen. Such deine Stadt oder schieb die Karte.'), 5000);
     }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 10 * 60 * 1000 });
   });
 
@@ -92,7 +93,7 @@ export function setupPlace({ send, onChange }) {
   function draw(note = '') {
     list.innerHTML = note
       ? `<li class="note">${esc(note)}</li>`
-      : items.map((p, i) => `<li role="option" id="place-${i}" data-place="${i}" aria-selected="${i === active}"><b>${esc(p.name)}</b><small>${esc(p.region)}</small></li>`).join('');
+      : items.map((p, i) => `<li role="option" id="place-${i}" data-place="${i}" aria-selected="${i === active}"><b>${esc(p.name)}</b><small>${esc(regionText(p.region))}</small></li>`).join('');
     list.hidden = false;
     input.setAttribute('aria-expanded', 'true');
     if (active >= 0) input.setAttribute('aria-activedescendant', `place-${active}`);
@@ -108,7 +109,7 @@ export function setupPlace({ send, onChange }) {
     clearTimeout(timer);
     if (query().length < 2) return void close();
     timer = setTimeout(() => {
-      if (!send({ type: 'place:search', q: query() })) draw('Gerade keine Verbindung. Versuch es gleich noch einmal.');
+      if (!send({ type: 'place:search', q: query() })) draw(t('Gerade keine Verbindung. Versuch es gleich noch einmal.'));
     }, 200);
   });
   input.addEventListener('keydown', (e) => {
@@ -157,7 +158,7 @@ export function setupPlace({ send, onChange }) {
       if (q !== query() || document.activeElement !== input) return; // veraltet
       items = found;
       active = -1;
-      draw(items.length ? '' : 'Diesen Ort kennen wir nicht. Schieb stattdessen die Karte.');
+      draw(items.length ? '' : t('Diesen Ort kennen wir nicht. Schieb stattdessen die Karte.'));
     },
     onNear({ lat, lon, name }) {
       if (!place || place.lat !== lat || place.lon !== lon || !name) return; // inzwischen weiter

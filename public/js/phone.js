@@ -1,5 +1,6 @@
 // Telefonnummer im gespeicherten Chat: Dialog zum Schicken und Karte mit den Knöpfen.
 
+import { t } from './i18n.js';
 import { $, esc, toast } from './ui.js';
 
 const KEY = 'lily.phone'; // die eigene Nummer, damit man sie nur einmal eintippt
@@ -12,7 +13,7 @@ export function readPhone(raw) {
 
 export function phoneHtml({ phone, me }) {
   const number = esc(phone);
-  const actions = `<span><a href="tel:${number}">Anrufen</a><a href="https://wa.me/${number.slice(1)}" target="_blank" rel="noopener noreferrer">WhatsApp</a><button type="button" data-copy="${number}">Kopieren</button></span>`;
+  const actions = `<span><a href="tel:${number}">${t('Anrufen')}</a><a href="https://wa.me/${number.slice(1)}" target="_blank" rel="noopener noreferrer">${t('WhatsApp')}</a><button type="button" data-copy="${number}">${t('Kopieren')}</button></span>`;
   return `<div class="phone"><b>${number}</b>${me ? '' : actions}</div>`;
 }
 
@@ -35,8 +36,8 @@ export function setupPhone() {
     const phone = readPhone(input.value);
     if (!phone) {
       error.textContent = /^\s*0[^0]/.test(input.value)
-        ? 'Bitte mit Ländervorwahl: statt der ersten 0 zum Beispiel +43 (Österreich) oder +49 (Deutschland).'
-        : 'Das sieht nicht nach einer Telefonnummer mit Ländervorwahl aus.';
+        ? t('Bitte mit Ländervorwahl: statt der ersten 0 zum Beispiel +43 (Österreich) oder +49 (Deutschland).')
+        : t('Das sieht nicht nach einer Telefonnummer mit Ländervorwahl aus.');
       error.hidden = false;
       input.focus();
       return;
@@ -51,15 +52,15 @@ export function setupPhone() {
     if (!b) return;
     try {
       await navigator.clipboard.writeText(b.dataset.copy);
-      toast('Nummer kopiert.');
+      toast(t('Nummer kopiert.'));
     } catch {
-      toast('Kopieren ging nicht. Halte die Nummer gedrückt, um sie zu markieren.');
+      toast(t('Kopieren ging nicht. Halte die Nummer gedrückt, um sie zu markieren.'));
     }
   });
 
   return (name) => new Promise((resolve) => {
     done = resolve;
-    $('#phone-text').textContent = `${name} kann dich dann auch außerhalb von lily anrufen oder dir schreiben. Schick sie nur, wenn du ${name} vertraust. Zurückholen kannst du sie nicht.`;
+    $('#phone-text').textContent = t`${name} kann dich dann auch außerhalb von lily anrufen oder dir schreiben. Schick sie nur, wenn du ${name} vertraust. Zurückholen kannst du sie nicht.`;
     input.value = localStorage.getItem(KEY) || '';
     error.hidden = true;
     box.hidden = false;

@@ -5,6 +5,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { aliasesOf, transliterate } = require('./ortsnamen');
 
 const MAX_RESULTS = 6;
 const MIN_RANGE = 10; // km, kleiner würde zu genau verraten, wo jemand wohnt
@@ -28,7 +29,7 @@ const places = []; // die wichtigsten zuerst
 for (const line of fs.readFileSync(path.join(__dirname, 'data', 'orte.tsv'), 'utf8').split(/\r?\n/)) {
   if (!line) continue;
   const [, name, region, lat, lon, also] = line.split('\t');
-  places.push({ name, region, lat: Number(lat), lon: Number(lon), key: normalize(name), also: also ? normalize(also) : '' });
+  places.push({ name, region, lat: Number(lat), lon: Number(lon), key: normalize(name), also: [also, ...aliasesOf(name)].filter(Boolean).map(normalize) });
 }
 
 /** Standort aus dem Profil: { lat, lon }, auf etwa einen Kilometer gerundet, sonst null */
@@ -61,12 +62,18 @@ function nearestPlace(spot) {
 function searchPlaces(text) {
   const q = typeof text === 'string' ? normalize(text.slice(0, 60)) : '';
   if (q.length < 2) return [];
+  const found = find(q);
+  return found.length || !/[а-я]/.test(q) ? found : find(normalize(transliterate(text.slice(0, 60))));
+}
+
+function find(q) {
+  if (q.length < 2) return [];
   const exact = [];
   const starts = [];
   const inside = [];
   for (const p of places) {
-    if (p.key === q || p.also === q) exact.push(p);
-    else if (p.key.startsWith(q) || p.also.startsWith(q)) starts.push(p);
+    if (p.key === q || p.also.includes(q)) exact.push(p);
+    else if (p.key.startsWith(q) || p.also.some((a) => a.startsWith(q))) starts.push(p);
     else if (inside.length < MAX_RESULTS && p.key.includes(` ${q}`)) inside.push(p);
     if (exact.length >= MAX_RESULTS) break;
   }

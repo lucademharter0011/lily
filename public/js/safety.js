@@ -1,5 +1,6 @@
 // Zustimmung beim ersten Start, Melden und Blockieren, Rückmeldungen, Daten löschen.
 
+import { t, locale, lang } from './i18n.js';
 import { $, $$, toast } from './ui.js';
 import { nativePlugin } from './native.js';
 import { serverBase } from './server.js';
@@ -55,7 +56,7 @@ function saveBlocked(list) {
 function showBlockedCount() {
   const n = blockedRefs().length;
   $('#btn-unblock').hidden = n === 0;
-  $('#btn-unblock').textContent = `Blockierte freigeben (${n})`;
+  $('#btn-unblock').textContent = t`Blockierte freigeben (${n})`;
 }
 
 // ---------- Zustimmung ----------
@@ -86,7 +87,7 @@ export function setupSafety({ send, onAvoid, onWipe }) {
   function avoid(msg) {
     report.hidden = true;
     if (!send({ ...msg, call: person.call, name: person.name })) {
-      toast('Keine Verbindung. Versuch es bitte gleich noch einmal.');
+      toast(t('Keine Verbindung. Versuch es bitte gleich noch einmal.'));
       return;
     }
     if (person.ref) saveBlocked([...blockedRefs().filter((ref) => ref !== person.ref), person.ref]);
@@ -110,13 +111,13 @@ export function setupSafety({ send, onAvoid, onWipe }) {
     const text = new FormData(e.target).get('text').trim();
     if (!text) return;
     if (send({ type: 'feedback', text })) feedback.hidden = true;
-    else toast('Der Server ist gerade nicht erreichbar. Versuch es bitte gleich noch einmal.');
+    else toast(t('Der Server ist gerade nicht erreichbar. Versuch es bitte gleich noch einmal.'));
   });
   $('#btn-feedback-cancel').addEventListener('click', () => { feedback.hidden = true; });
 
   $('#btn-unblock').addEventListener('click', () => {
     saveBlocked([]);
-    toast('Niemand ist mehr blockiert. Das gilt ab der nächsten Suche.');
+    toast(t('Niemand ist mehr blockiert. Das gilt ab der nächsten Suche.'));
   });
 
   $('#btn-delete').addEventListener('click', () => { wipe.hidden = false; });
@@ -133,7 +134,7 @@ export function setupSafety({ send, onAvoid, onWipe }) {
   $('#btn-notice-ok').addEventListener('click', () => { $('#notice-overlay').hidden = true; });
 
   // Die Seiten liegen auf dem Server. In der App öffnet sie der normale Browser.
-  for (const a of $$('[data-page]')) a.href = `${serverBase()}/${a.dataset.page}`;
+  for (const a of $$('[data-page]')) a.href = `${serverBase()}/${a.dataset.page}?lang=${lang}`;
 
   showBlockedCount();
   askConsent();
@@ -142,16 +143,16 @@ export function setupSafety({ send, onAvoid, onWipe }) {
     openReport(who) {
       person = who;
       $('#report-form').reset();
-      $('#report-title').textContent = `${who.name} melden oder blockieren`;
+      $('#report-title').textContent = t`${who.name} melden oder blockieren`;
       report.hidden = false;
     },
   };
 }
 
 export function showBanned(until) {
-  $('#notice-title').textContent = 'Du bist gerade gesperrt';
+  $('#notice-title').textContent = t('Du bist gerade gesperrt');
   $('#notice-text').textContent = until
-    ? `Andere haben dich gemeldet. Ab ${new Date(until).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })} kannst du lily wieder benutzen. Hältst du das für einen Fehler, schreib uns. Die Adresse steht im Impressum.`
-    : 'Du hast gegen die Regeln von lily verstoßen. Hältst du das für einen Fehler, schreib uns. Die Adresse steht im Impressum.';
+    ? t`Andere haben dich gemeldet. Ab ${new Date(until).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })} kannst du lily wieder benutzen. Hältst du das für einen Fehler, schreib uns. Die Adresse steht im Impressum.`
+    : t('Du hast gegen die Regeln von lily verstoßen. Hältst du das für einen Fehler, schreib uns. Die Adresse steht im Impressum.');
   $('#notice-overlay').hidden = false;
 }

@@ -2,37 +2,39 @@
 // ein Sticker { st: 'kuss' } (Lily) oder { url, w, h, sticker: true } (GIPHY). Eigene Bilder
 // stehen in images.js.
 
+import { t, lang } from './i18n.js';
 import { $, $$, esc, toast } from './ui.js';
 import { stickerHtml, findStickers, stickerName } from './stickers.js';
 import { imageHtml, loadImages, ownStickers, ownClip } from './images.js';
 
 // id: [Bild, Bewegung, Suchwörter]
 const BUILT_IN = {
-  herz: ['❤️', 'beat', 'herz liebe'],
-  verliebt: ['😍', 'beat', 'verliebt liebe süß'],
-  kuss: ['😘', 'pop', 'kuss küssen'],
-  lachen: ['😂', 'shake', 'lachen lustig haha'],
-  winken: ['👋', 'wave', 'winken hallo hi tschüss'],
-  umarmung: ['🤗', 'pop', 'umarmung drücken'],
-  tanzen: ['💃', 'wave', 'tanzen party'],
-  party: ['🎉', 'jump', 'party feiern glückwunsch'],
-  feuer: ['🔥', 'beat', 'feuer heiß'],
-  rose: ['🌹', 'wave', 'rose blume'],
-  schmelzen: ['🫠', 'sink', 'schmelzen'],
-  zwinkern: ['😉', 'wave', 'zwinkern flirten'],
-  staunen: ['😮', 'pop', 'staunen wow überrascht'],
-  augenrollen: ['🙄', 'wave', 'augenrollen genervt'],
-  weinen: ['😭', 'shake', 'weinen traurig'],
-  schuechtern: ['🙈', 'sink', 'schüchtern peinlich'],
-  daumen: ['👍', 'jump', 'daumen ja super okay'],
-  prost: ['🥂', 'wave', 'prost sekt anstoßen'],
-  kaffee: ['☕', 'pop', 'kaffee treffen date'],
-  pizza: ['🍕', 'spin', 'pizza essen hunger'],
-  schlafen: ['😴', 'sink', 'schlafen müde gute nacht'],
-  katze: ['🐱', 'jump', 'katze'],
-  hund: ['🐶', 'jump', 'hund'],
-  rakete: ['🚀', 'jump', 'rakete los'],
+  herz: ['❤️', 'beat', t('herz liebe')],
+  verliebt: ['😍', 'beat', t('verliebt liebe süß')],
+  kuss: ['😘', 'pop', t('kuss küssen')],
+  lachen: ['😂', 'shake', t('lachen lustig haha')],
+  winken: ['👋', 'wave', t('winken hallo hi tschüss')],
+  umarmung: ['🤗', 'pop', t('umarmung drücken')],
+  tanzen: ['💃', 'wave', t('tanzen party')],
+  party: ['🎉', 'jump', t('party feiern glückwunsch')],
+  feuer: ['🔥', 'beat', t('feuer heiß')],
+  rose: ['🌹', 'wave', t('rose blume')],
+  schmelzen: ['🫠', 'sink', t('schmelzen')],
+  zwinkern: ['😉', 'wave', t('zwinkern flirten')],
+  staunen: ['😮', 'pop', t('staunen wow überrascht')],
+  augenrollen: ['🙄', 'wave', t('augenrollen genervt')],
+  weinen: ['😭', 'shake', t('weinen traurig')],
+  schuechtern: ['🙈', 'sink', t('schüchtern peinlich')],
+  daumen: ['👍', 'jump', t('daumen ja super okay')],
+  prost: ['🥂', 'wave', t('prost sekt anstoßen')],
+  kaffee: ['☕', 'pop', t('kaffee treffen date')],
+  pizza: ['🍕', 'spin', t('pizza essen hunger')],
+  schlafen: ['😴', 'sink', t('schlafen müde gute nacht')],
+  katze: ['🐱', 'jump', t('katze')],
+  hund: ['🐶', 'jump', t('hund')],
+  rakete: ['🚀', 'jump', t('rakete los')],
 };
+const gifName = (id) => (BUILT_IN[id]?.[2] || id).split(' ')[0];
 
 export const isSticker = (gif) => Boolean(gif.st || gif.sticker);
 
@@ -41,10 +43,10 @@ export function gifHtml(gif) {
   if (gif.b) {
     const known = BUILT_IN[gif.b];
     return known
-      ? `<span class="gif anim ${known[1]}" role="img" aria-label="${esc(gif.b)}"><span>${known[0]}</span></span>`
-      : '<span>GIF</span>'; // aus einer neueren Fassung
+      ? `<span class="gif anim ${known[1]}" role="img" aria-label="${gifName(gif.b)}"><span>${known[0]}</span></span>`
+      : `<span>${t('GIF')}</span>`; // aus einer neueren Fassung
   }
-  return `<img class="gif${gif.sticker ? ' sticker' : ''}" src="${esc(gif.url)}" width="${Number(gif.w)}" height="${Number(gif.h)}" alt="${gif.sticker ? 'Sticker' : 'GIF'}" loading="lazy" referrerpolicy="no-referrer">`;
+  return `<img class="gif${gif.sticker ? ' sticker' : ''}" src="${esc(gif.url)}" width="${Number(gif.w)}" height="${Number(gif.h)}" alt="${gif.sticker ? t('Sticker') : t('GIF')}" loading="lazy" referrerpolicy="no-referrer">`;
 }
 
 /** Direkt bei GIPHY suchen, das verlangen deren Regeln. Leeres Suchwort: was gerade beliebt ist. */
@@ -52,7 +54,7 @@ async function giphy(key, type, q) {
   const params = new URLSearchParams({ api_key: key, limit: '24', rating: 'pg' });
   if (q) {
     params.set('q', q);
-    params.set('lang', 'de');
+    params.set('lang', lang);
   }
   const res = await fetch(`https://api.giphy.com/v1/${type}/${q ? 'search' : 'trending'}?${params}`, {
     signal: AbortSignal.timeout(8000), credentials: 'omit', referrerPolicy: 'no-referrer',
@@ -82,12 +84,12 @@ export function setupGifs() {
   let round = 0; // nur die Antwort auf die letzte Suche zählt
 
   const query = () => input.value.replace(/\s+/g, ' ').trim().slice(0, 50).trim();
-  const label = (gif) => (gif.own ? 'Eigenen Sticker' : gif.st ? stickerName(gif.st) : gif.b ? esc(gif.b) : gif.sticker ? 'Sticker' : 'GIF');
+  const label = (gif) => (gif.own ? t('Eigenen Sticker') : gif.st ? stickerName(gif.st) : gif.b ? gifName(gif.b) : gif.sticker ? t('Sticker') : t('GIF'));
 
   function tile(gif, i) {
     const html = gif.own ? imageHtml(ownClip(gif.own), gif) : gifHtml(gif);
-    const button = `<button type="button" data-gif="${i}" aria-label="${label(gif)} senden">${html}</button>`;
-    return gif.own ? `<div class="own-tile">${button}<button type="button" class="own-del" data-del="${esc(gif.own)}" title="Löschen" aria-label="Eigenen Sticker löschen">✕</button></div>` : button;
+    const button = `<button type="button" data-gif="${i}" aria-label="${t`${label(gif)} senden`}">${html}</button>`;
+    return gif.own ? `<div class="own-tile">${button}<button type="button" class="own-del" data-del="${esc(gif.own)}" title="${t('Löschen')}" aria-label="${t('Eigenen Sticker löschen')}">✕</button></div>` : button;
   }
 
   function show(items, text = '', before = '') {
@@ -98,14 +100,14 @@ export function setupGifs() {
     loadImages(grid);
   }
 
-  const EMPTY = 'Dazu gibt es nichts. Probier „Liebe“ oder „lachen“.';
+  const EMPTY = t('Dazu gibt es nichts. Probier „Liebe“ oder „lachen“.');
 
   function showStickers() {
     const words = query().toLowerCase();
     const own = mayOwn && !words ? ownStickers.list().map(({ id, w, h }) => ({ own: id, w, h })) : [];
-    const add = mayOwn && !words ? '<button type="button" class="own-add" id="btn-own-add"><b aria-hidden="true">+</b>Eigener Sticker</button>' : '';
+    const add = mayOwn && !words ? `<button type="button" class="own-add" id="btn-own-add"><b aria-hidden="true">+</b>${t('Eigener Sticker')}</button>` : '';
     const lily = findStickers(words);
-    show([...own, ...lily], lily.length ? (mayOwn ? '' : 'Eigene Sticker kannst du nach dem Match schicken.') : EMPTY, add);
+    show([...own, ...lily], lily.length ? (mayOwn ? '' : t('Eigene Sticker kannst du nach dem Match schicken.')) : EMPTY, add);
   }
 
   function showBuiltIn(text = '') {
@@ -120,7 +122,7 @@ export function setupGifs() {
     $('#giphy-mark').hidden = kind === 'stickers' || !key;
     if (kind === 'stickers') return showStickers();
     if (!key) return showBuiltIn();
-    show([], 'Lädt …');
+    show([], t('Lädt …'));
     try {
       const items = await giphy(key, kind === 'giphy' ? 'stickers' : 'gifs', query());
       if (mine === round) show(items, items.length ? '' : EMPTY);
@@ -128,8 +130,8 @@ export function setupGifs() {
       if (mine !== round) return undefined;
       console.warn('[GIPHY]', err.message);
       $('#giphy-mark').hidden = true;
-      const text = /429/.test(err.message) ? 'GIPHY hat gerade zu viele Suchen.' : 'GIPHY antwortet gerade nicht.';
-      showBuiltIn(`${text} Diese hier gehen immer:`);
+      const text = /429/.test(err.message) ? t('GIPHY hat gerade zu viele Suchen.') : t('GIPHY antwortet gerade nicht.');
+      showBuiltIn(t`${text} Diese hier gehen immer:`);
     }
     return undefined;
   }
@@ -170,7 +172,7 @@ export function setupGifs() {
       // Zwei Tipps, damit nichts aus Versehen verschwindet
       if (!del.classList.contains('armed')) {
         del.classList.add('armed');
-        toast('Noch einmal tippen löscht den Sticker.');
+        toast(t('Noch einmal tippen löscht den Sticker.'));
         setTimeout(() => del.classList.remove('armed'), 3200);
         return;
       }
@@ -185,7 +187,7 @@ export function setupGifs() {
     const image = await ownStickers.get(gif.own);
     if (mine !== round) return; // inzwischen geschlossen
     if (image) close({ image });
-    else toast('Der Sticker ist nicht mehr da.');
+    else toast(t('Der Sticker ist nicht mehr da.'));
   });
 
   file.addEventListener('change', async () => {

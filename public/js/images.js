@@ -1,6 +1,7 @@
 // Eigene Sticker: Bild auswählen, verkleinern, auf dem Gerät merken und anzeigen.
 // Ein Bild ist { mime, w, h, data } mit data als Base64 und liegt wie Aufnahmen in clips.
 
+import { t } from './i18n.js';
 import { $$, esc, toast } from './ui.js';
 import { clips } from './clips.js';
 
@@ -81,7 +82,7 @@ async function fromFile(file) {
     const blob = await toBlob(canvas, 'image/webp'); // Safari macht daraus PNG
     const data = await base64(blob);
     if (data.length > MAX_CHARS) throw new Error('zu groß');
-    if (file.type === 'image/gif') toast('Dieses GIF ist zu groß und wird ein Standbild. Bis 400 KB bleibt es beweglich.', 4500);
+    if (file.type === 'image/gif') toast(t('Dieses GIF ist zu groß und wird ein Standbild. Bis 400 KB bleibt es beweglich.'), 4500);
     return { mime: blob.type, w, h, data };
   } finally {
     URL.revokeObjectURL(url);
@@ -100,14 +101,14 @@ export const ownStickers = {
   /** true, wenn er gespeichert ist */
   async add(file) {
     if (load().length >= MAX_OWN) {
-      toast(`Mehr als ${MAX_OWN} eigene Sticker gehen nicht. Lösche zuerst einen.`);
+      toast(t`Mehr als ${MAX_OWN} eigene Sticker gehen nicht. Lösche zuerst einen.`);
       return false;
     }
     let image;
     try {
       image = await fromFile(file);
     } catch {
-      toast('Dieses Bild lässt sich nicht verwenden. Probier ein JPG, PNG, WebP oder GIF.', 4500);
+      toast(t('Dieses Bild lässt sich nicht verwenden. Probier ein JPG, PNG, WebP oder GIF.'), 4500);
       return false;
     }
     const id = newId();
@@ -115,7 +116,7 @@ export const ownStickers = {
       await clips.put(ownClip(id), image);
       localStorage.setItem(KEY, JSON.stringify([{ id, w: image.w, h: image.h }, ...load()]));
     } catch {
-      toast('Der Sticker ließ sich nicht speichern. Ist der Speicher voll?');
+      toast(t('Der Sticker ließ sich nicht speichern. Ist der Speicher voll?'));
       return false;
     }
     rememberImage(ownClip(id), image);

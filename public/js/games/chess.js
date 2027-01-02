@@ -1,7 +1,8 @@
+import { t } from '../i18n.js';
 import { toast } from '../ui.js';
 import { scoreHtml, statusHtml, rematchHtml, resignHtml, simpleAction } from './common.js';
 
-const NAMES = { p: 'Bauer', r: 'Turm', n: 'Springer', b: 'Läufer', q: 'Dame', k: 'König' };
+const NAMES = { p: t('Bauer'), r: t('Turm'), n: t('Springer'), b: t('Läufer'), q: t('Dame'), k: t('König') };
 
 // Eigene Figuren, gezeichnet auf 45 × 45
 const BASE = '<path d="M10 40v-2.5c0-1.4 1.1-2.5 2.5-2.5h20c1.4 0 2.5 1.1 2.5 2.5V40z"/>';
@@ -21,29 +22,29 @@ const pieceHtml = (piece) => (
 const squareName = (sq) => 'abcdefgh'[sq % 8] + (8 - Math.floor(sq / 8));
 
 const DRAWS = {
-  stalemate: 'Patt: kein Zug mehr möglich.',
-  material: 'Zu wenig Figuren für ein Matt.',
-  repetition: 'Dreimal dieselbe Stellung.',
-  fifty: '50 Züge ohne Schlagen oder Bauernzug.',
+  stalemate: t('Patt: kein Zug mehr möglich.'),
+  material: t('Zu wenig Figuren für ein Matt.'),
+  repetition: t('Dreimal dieselbe Stellung.'),
+  fifty: t('50 Züge ohne Schlagen oder Bauernzug.'),
 };
 
 function status(s, name) {
   if (s.result) {
     const { winner, reason } = s.result;
-    if (!winner) return statusHtml('Unentschieden', DRAWS[reason]);
-    const how = reason === 'mate' ? 'Schachmatt!' : winner === 'me' ? `${name} hat aufgegeben.` : 'Du hast aufgegeben.';
-    return statusHtml(winner === 'me' ? 'Du hast gewonnen! 🎉' : `${name} hat gewonnen.`, how);
+    if (!winner) return statusHtml(t('Unentschieden'), DRAWS[reason]);
+    const how = reason === 'mate' ? t('Schachmatt!') : winner === 'me' ? t`${name} hat aufgegeben.` : t('Du hast aufgegeben.');
+    return statusHtml(winner === 'me' ? t('Du hast gewonnen! 🎉') : t`${name} hat gewonnen.`, how);
   }
   const check = s.check !== null;
-  const colors = `Du spielst ${s.color === 'w' ? 'Weiß' : 'Schwarz'}.`;
-  if (s.myTurn) return statusHtml('Du bist dran.', check ? 'Schach! Bring deinen König in Sicherheit.' : colors, true);
-  return statusHtml(`${name} ist dran …`, check ? 'Du gibst Schach!' : colors);
+  const colors = t`Du spielst ${s.color === 'w' ? t('Weiß') : t('Schwarz')}.`;
+  if (s.myTurn) return statusHtml(t('Du bist dran.'), check ? t('Schach! Bring deinen König in Sicherheit.') : colors, true);
+  return statusHtml(t`${name} ist dran …`, check ? t('Du gibst Schach!') : colors);
 }
 
 export default {
-  title: 'Schach',
+  title: t('Schach'),
   icon: `<span class="gt-icon chess-icon">${pieceHtml('N')}</span>`,
-  info: 'Der Klassiker mit allen Regeln. Mögliche Züge werden angezeigt.',
+  info: t('Der Klassiker mit allen Regeln. Mögliche Züge werden angezeigt.'),
   over: (s) => Boolean(s.result),
 
   html({ state: s, ui, name }) {
@@ -61,13 +62,13 @@ export default {
         ui.from === sq ? 'sel' : '',
         targets.has(sq) ? (piece ? 'take' : 'target') : '',
       ].join(' ');
-      const label = piece ? `, ${NAMES[piece.toLowerCase()]} ${isWhite(piece) ? 'Weiß' : 'Schwarz'}` : '';
+      const label = piece ? `, ${NAMES[piece.toLowerCase()]} ${isWhite(piece) ? t('Weiß') : t('Schwarz')}` : '';
       const coords = (i % 8 === 0 ? `<i class="rank">${squareName(sq)[1]}</i>` : '') + (i >= 56 ? `<i class="file">${squareName(sq)[0]}</i>` : '');
       return `<button class="${cls}" data-sq="${sq}" aria-label="${squareName(sq)}${label}">${coords}${piece ? pieceHtml(piece) : ''}</button>`;
     }).join('');
 
     const promotion = ui.promo
-      ? `<div class="promo"><b>Umwandeln in</b><div>${['q', 'r', 'b', 'n'].map((p) => (
+      ? `<div class="promo"><b>${t('Umwandeln in')}</b><div>${['q', 'r', 'b', 'n'].map((p) => (
         `<button data-promo="${p}" aria-label="${NAMES[p]}">${pieceHtml(s.color === 'w' ? p.toUpperCase() : p)}</button>`
       )).join('')}</div></div>`
       : '';
@@ -95,7 +96,7 @@ export default {
     const piece = s.board[sq];
     const mine = piece && isWhite(piece) === (s.color === 'w');
     if (mine && !s.moves[sq]) {
-      toast(s.check !== null ? 'Dein König steht im Schach, das hilft ihm nicht.' : 'Diese Figur kann gerade nicht ziehen.');
+      toast(s.check !== null ? t('Dein König steht im Schach, das hilft ihm nicht.') : t('Diese Figur kann gerade nicht ziehen.'));
     }
     ui.promo = null;
     ui.from = mine && s.moves[sq] && ui.from !== sq ? sq : undefined;

@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="call_running">Идёт разговор</string>
+    <string name="calls_channel">Текущие разговоры</string>
+    <string name="calls_channel_info">Показывает, что разговор в lily продолжается, пока приложение в фоне.</string>
+</resources>

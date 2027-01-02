@@ -23,7 +23,7 @@
     <div class="start">
       <div class="start-copy">
         <h1 class="logo">lily</h1>
-        <p class="tagline">Erst die Stimme.<br>Dann das Gesicht.</p>
+        <p class="tagline" data-t>Erst die Stimme.<br>Dann das Gesicht.</p>
         <ol class="how">
           <li><span>1</span>Ihr hört euch nur – der Bildschirm bleibt schwarz.</li>
           <li><span>2</span>Spielt Karten, stellt euch Fragen, lernt euch kennen.</li>
@@ -269,6 +269,7 @@
 
         <button type="submit" class="btn primary block">Fertig</button>
       </form>
+      <label class="lang-row"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Sprache</span><select data-lang></select></label>
 
       <section class="plan-box" id="account-box" hidden>
         <h2>Dein Konto</h2>
@@ -476,7 +477,7 @@
             <input type="tel" name="phone" maxlength="30" placeholder="+43 660 1234567" autocomplete="tel" aria-describedby="login-error"></label>
           <button class="btn block" type="submit">Code per SMS schicken</button>
         </form>
-        <p class="login-small" id="login-sms-note">Google prüft für uns, dass du es bist. Tippst du auf „Code per SMS schicken“, geht deine Nummer an Google, und Google speichert sie auch gegen Missbrauch. Mehr im <a data-page="datenschutz" target="_blank" rel="noopener">Datenschutz</a>. Zum Schutz vor Bots läuft reCAPTCHA. Dafür gelten Googles <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Datenschutzerklärung</a> und <a href="https://policies.google.com/terms" target="_blank" rel="noopener">Nutzungsbedingungen</a>.</p>
+        <p class="login-small" id="login-sms-note" data-t>Google prüft für uns, dass du es bist. Tippst du auf „Code per SMS schicken“, geht deine Nummer an Google, und Google speichert sie auch gegen Missbrauch. Mehr im <a data-page="datenschutz" target="_blank" rel="noopener">Datenschutz</a>. Zum Schutz vor Bots läuft reCAPTCHA. Dafür gelten Googles <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Datenschutzerklärung</a> und <a href="https://policies.google.com/terms" target="_blank" rel="noopener">Nutzungsbedingungen</a>.</p>
       </div>
       <form class="login-step" id="login-email" novalidate hidden>
         <p>Wir schicken dir einen Code. Ein Passwort brauchst du nicht.</p>
@@ -504,7 +505,7 @@
       <p id="plan-dialog-text"></p>
       <div class="plan-offer" id="plan-offer">
         <b>4,99 € im Monat</b>
-        <span>Neue Leute ohne Limit. Das Abo verlängert sich jeden Monat, bis du kündigst. Das geht jederzeit unter „Profil“ und gilt zum Ende des bezahlten Monats. Es gelten die <a data-page="agb" target="_blank" rel="noopener">AGB</a>. Du kannst 14 Tage lang widerrufen und bekommst dein Geld zurück: <a data-page="widerruf" target="_blank" rel="noopener">Widerrufsbelehrung</a>.</span>
+        <span data-t>Neue Leute ohne Limit. Das Abo verlängert sich jeden Monat, bis du kündigst. Das geht jederzeit unter „Profil“ und gilt zum Ende des bezahlten Monats. Es gelten die <a data-page="agb" target="_blank" rel="noopener">AGB</a>. Du kannst 14 Tage lang widerrufen und bekommst dein Geld zurück: <a data-page="widerruf" target="_blank" rel="noopener">Widerrufsbelehrung</a>.</span>
       </div>
       <button class="btn primary block" type="button" id="btn-plan-buy">Weiter zur Bezahlung</button>
       <button class="btn ghost block" type="button" id="btn-plan-close"></button>
@@ -522,11 +523,12 @@
   <!-- Erster Start: ohne Zustimmung geht es nicht weiter -->
   <div class="overlay solid" id="consent-overlay" hidden>
     <form class="dialog" id="consent-form">
+      <label class="lang-row"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Sprache</span><select data-lang></select></label>
       <h2>Schön, dass du da bist</h2>
       <p>Bevor es losgeht, brauchen wir dein Okay.</p>
       <label class="check"><input type="checkbox" name="adult" required><span>Ich bin mindestens 18 Jahre alt.</span></label>
-      <label class="check"><input type="checkbox" name="rules" required><span>Ich halte mich an die <a data-page="regeln" target="_blank" rel="noopener">Regeln</a>: respektvoll bleiben, keine Nacktheit, nichts aufnehmen.</span></label>
-      <label class="check"><input type="checkbox" name="data" required><span>lily darf mein Geschlecht und wen ich kennenlernen möchte nutzen, um mich passend zu verbinden. Das kann etwas über meine sexuelle Orientierung verraten. Ich kann das jederzeit unter „Meine Daten löschen“ widerrufen. Mehr im <a data-page="datenschutz" target="_blank" rel="noopener">Datenschutz</a>.</span></label>
+      <label class="check"><input type="checkbox" name="rules" required><span data-t>Ich halte mich an die <a data-page="regeln" target="_blank" rel="noopener">Regeln</a>: respektvoll bleiben, keine Nacktheit, nichts aufnehmen.</span></label>
+      <label class="check"><input type="checkbox" name="data" required><span data-t>lily darf mein Geschlecht und wen ich kennenlernen möchte nutzen, um mich passend zu verbinden. Das kann etwas über meine sexuelle Orientierung verraten. Ich kann das jederzeit unter „Meine Daten löschen“ widerrufen. Mehr im <a data-page="datenschutz" target="_blank" rel="noopener">Datenschutz</a>.</span></label>
       <button class="btn primary block" type="submit">Zustimmen und weiter</button>
     </form>
   </div>

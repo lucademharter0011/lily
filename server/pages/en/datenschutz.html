@@ -1,0 +1,55 @@
+<h1>Privacy</h1>
+<p class="quiet">As of 1 January 2027 · This is a translation. The <a href="/datenschutz?lang=de">German version</a> is binding.</p>
+<p>lily works without ads and without tracking. Here you can see which data is needed anyway.</p>
+
+<h2>Who is responsible</h2>
+<p>{{NAME}}<br>{{ANSCHRIFT}}<br>Email: {{EMAIL}}</p>
+
+<h2>Which data lily uses</h2>
+<table>
+  <tr><th>What</th><th>What for</th><th>How long</th></tr>
+  <tr><td>Your account</td><td>To meet someone, you sign in (with Google<!--apple-->, with Apple<!--/apple--><!--mail-->, with your email address<!--/mail-->) and then confirm your mobile number by SMS. Every account needs both. Others see neither your number nor your email address. You can change the number and the sign-in under “Profile”. So that you can see there what currently applies, your device remembers your number and email address until you sign out. This makes it harder for fakes and banned people to get in. Google uses Firebase to check that it is you. For this, the name, email address, profile picture and Google ID of your Google account pass through Firebase at Google, <!--apple-->with Apple your Apple identifier and the email address you share there, <!--/apple-->and for the mobile number the number itself. <!--mail-->If you sign in by email, lily sends you a code through Brevo. For this, your address stays in our server’s memory for at most 10 minutes. <!--/mail-->Of all this we only store a check value (hash) of your sign-in and of the number, plus the type of sign-in, when the account was created and last used, and the converted identifiers of your most recent devices.</td><td>On our server until you delete your account or don’t use it for 12 months, in backups for up to 7 days longer. If you are banned, the check value stays for up to 12 months even after deletion so that the ban keeps working. Your device deletes the entry at Firebase right after you sign in. Google keeps mobile numbers and logs longer under its own rules to prevent abuse.</td></tr>
+<!--abo-->  <tr><td>Swipes and subscription</td><td>To keep the free limit correct, the server counts how many new people you have met today, but not who. If you take out a subscription, you pay with Stripe. You enter your payment details and email address there. We only store your Stripe customer number and how long your subscription runs, never your card details.</td><td>The counter until the next day, even if you delete your account. The subscription details for as long as your account exists. Stripe and we keep invoices and payments for as long as tax law requires.</td></tr>
+  <tr><td>Confirmation, withdrawal and cancellation</td><td>After the purchase we send the contract to the email address you gave Stripe. If you withdraw or cancel using our form, we receive your name, your email address and what you write there, and you receive a confirmation. Brevo does the sending.</td><td>As an email in our mailbox for as long as we need it as proof, usually three years from the end of the year. We keep what tax law requires for longer.</td></tr>
+<!--/abo-->  <tr><td>Protection against bots</td><td>If you want a code by SMS, Google uses reCAPTCHA to check whether you are human. Google sees your IP address, details about your browser and how you use the page. lily only loads Google’s programs when you open the sign-in. In the Android app, Google usually uses Play Integrity instead to check whether the app and phone are genuine.</td><td>Google’s rules apply to this.</td></tr>
+  <tr><td>First name, age, texts and recordings in your profile</td><td>The person you are talking to sees and hears them. You only make recordings if you want to.</td><td>On your device until you delete them. On the server only while you are connected. The people you last talked to can still report you until they go offline themselves.</td></tr>
+  <tr><td>Your gender and who you want to meet</td><td>So that lily connects people who match. Others don’t see this.</td><td>On your device until you delete it. On the server only while you are connected.</td></tr>
+  <tr><td>Your location and your distance setting</td><td>So that lily connects people near you. You search for your city, move the map or tap the location button. Only then does lily ask your device for the location once and round it to about one kilometre. Others only see roughly how many kilometres apart you are.</td><td>On your device until you change or delete it. On the server only while you are connected.</td></tr>
+  <tr><td>Map in your profile</td><td>When you open your profile, your device loads the map data directly from OpenFreeMap. Your IP address and the section you are looking at are transmitted, but not your name.</td><td>According to OpenFreeMap, it only stores IP addresses for errors (7 days) and security incidents (30 days at most).</td></tr>
+  <tr><td>Voice and video during the call</td><td>For the call. The camera only starts once you have both swiped right.</td><td>Not stored. The transmission between your devices is encrypted.</td></tr>
+  <tr><td>Chat and game moves</td><td>Our server passes them on to the other person.</td><td>The server stores none of this beyond the call.</td></tr>
+  <tr><td>Saved chats</td><td>Only if you keep the chat after a match. If the other person keeps it too, you can go on writing to each other and send voice messages, GIFs and, if you want, your phone number.</td><td>The history is on both your devices until you delete it there. If you send your phone number, your device remembers it for next time until you delete your data. The server only stores a message until it is delivered, at most 30 days after the chat was last used. Then it deletes it. Render removes backups of the disk after 7 days. The server also keeps the link between the chat and your device identifiers, together with first name, age and profile texts, for at most 30 days after last use.</td></tr>
+  <tr><td>Your own stickers</td><td>Pictures you choose yourself and send after a match. lily makes them smaller and removes hidden details from photos, such as where they were taken.</td><td>On your device and the other person’s until you delete them. On the server only until they are delivered, at most 30 days after the chat was last used, and up to 7 days longer in backups.</td></tr>
+  <tr><td>GIFs from GIPHY</td><td>When you open the GIPHY selection, your device searches directly at GIPHY. GIPHY sees your search word and your IP address, but not your name or who you are writing to. If someone sends you a GIF, your device also loads it from GIPHY.</td><td>GIPHY’s rules apply to this.</td></tr>
+  <tr><td>Device identifier</td><td>For blocking, reporting and bans. In the Android app this is an identifier that is only valid for lily, in the browser it is a random number. On the server it only exists in converted (hashed) form.</td><td>On the server only while you are connected, with a saved chat, with your account or together with a report or ban.</td></tr>
+  <tr><td>IP address</td><td>There is no connection without it. The other person does not see it, because calls go through a relay server.</td><td>Briefly in our service providers’ logs.</td></tr>
+  <tr><td>Reports and feedback</td><td>Reason, your text, first name, age and profile texts of the reported person, and the device identifiers, so that we can check violations and ban people.</td><td>At most 180 days, in backups up to 7 days longer. Bans until they expire or are lifted.</td></tr>
+</table>
+
+<h2>On what basis</h2>
+<ul>
+  <li>So that lily works at all (Art. 6(1)(b) GDPR): account, profile, voice, video, chat, games and IP address.</li>
+  <li>With your consent (Art. 9(2)(a) GDPR): your gender and who you want to meet. This might reveal your sexual orientation. That is why lily asks you explicitly the first time you start it.</li>
+  <li>So that lily stays safe (Art. 6(1)(f) GDPR): your sign-in and the confirmation of your mobile number, so that nobody joins with many fake accounts, protection against bots, device identifier, reports and bans.</li>
+</ul>
+
+<h2>Who helps us technically</h2>
+<ul>
+  <li><b>Render</b> (Render Services, Inc., USA) runs our server. It is located in Frankfurt.</li>
+  <li><b>Cloudflare</b> (Cloudflare, Inc., USA) passes on encrypted sound and encrypted video and cannot listen or watch.</li>
+  <li><b>Google</b> (Google Ireland Limited, Ireland, and Google LLC, USA) checks your sign-in with Firebase and reCAPTCHA and sends the SMS.</li>
+<!--abo-->  <li><b>Stripe</b> (Stripe Payments Europe, Limited, Ireland) handles the payments for the subscription and also processes data in the USA.</li>
+<!--/abo--><!--brevo-->  <li><b>Brevo</b> (Sendinblue SAS, France) sends our emails and stores your email address and a log.</li>
+<!--/brevo--><!--apple-->  <li><b>Apple</b> (Apple Distribution International Ltd., Ireland, and Apple Inc., USA) confirms your sign-in to us if you sign in with Apple.</li>
+<!--/apple-->  <li><b>OpenFreeMap</b> (Hyperknot Software Kft., Hungary) provides the map data in your profile.</li>
+  <li><b>GIPHY</b> (Giphy, Inc., USA) provides GIFs and stickers when you search for them there or receive them.</li>
+</ul>
+<p>Render, Cloudflare, Google<!--apple-->, Apple<!--/apple--> and GIPHY are based in the USA or process data there, so data may reach the USA. We do not sell data and otherwise only pass it on if a law requires us to.</p>
+
+<h2 id="loeschen">Delete your data</h2>
+<p>Under “Profile”, tap <b>“Delete my data”</b> at the very bottom. Profile, texts, recordings, your own stickers, saved chats, consent and block list are then gone from your device, your account is deleted<!--abo-->, an active subscription ends immediately<!--/abo-->, and your consent is withdrawn for the future. On the server your profile is gone as soon as you and the people you last talked to are offline.</p>
+<p>If it is about a report or ban, write to us at {{EMAIL}}.</p>
+
+<h2>Your rights</h2>
+<p>You can request access, correction, deletion, restriction and a copy of your data, object to its use and withdraw consent at any time. You can also complain to a data protection authority.</p>
+<p>lily is not for people under 18.</p>

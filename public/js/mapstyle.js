@@ -1,5 +1,6 @@
 // So sieht die Karte aus: ruhig und aufgeräumt, in den Farben von lily.
 
+import { lang } from './i18n.js';
 import { readTile, trace } from './maptile.js';
 
 export const LAND = '#1a1523';
@@ -51,7 +52,7 @@ export function prepare(bytes) {
   for (const layer of ['place', 'water_name']) {
     for (const f of data[layer]?.features || []) {
       const style = layer === 'place' ? PLACES[f.props.class] : { order: 5, size: 11.5, color: '#9c8cf0', italic: true, min: 7 };
-      const text = f.props['name:de'] || f.props.name_de || f.props.name_int || f.props.name;
+      const text = f.props[`name:${lang}`] || f.props[`name_${lang}`] || f.props.name_int || f.props.name;
       if (!style || !text || f.type !== 1) continue;
       let at = null;
       trace(f.geometry, { moveTo: (x, y) => { at ||= { x: x / data[layer].extent, y: y / data[layer].extent }; } });

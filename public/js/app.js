@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { $, $$, esc, toast, showScreen, currentScreen, formatTime } from './ui.js';
 import { getMicStream, getCameraTrack, stopStream, mediaErrorText } from './media.js';
 import { Call } from './rtc.js';
@@ -100,7 +101,7 @@ async function connect({ askLocalNetwork = false } = {}) {
   if (!allowed) {
     // Ohne Erlaubnis ist jeder Versuch zwecklos – erst wieder auf Knopfdruck.
     setServerState('blocked');
-    toast('lily darf dein lokales Netzwerk nicht nutzen. Erlaube „Geräte im lokalen Netzwerk“ und tippe unten bei „Server“ auf „Speichern & verbinden“.', 7000);
+    toast(t('lily darf dein lokales Netzwerk nicht nutzen. Erlaube „Geräte im lokalen Netzwerk“ und tippe unten bei „Server“ auf „Speichern & verbinden“.'), 7000);
     return;
   }
   const socket = new WebSocket(wsUrl());
@@ -146,7 +147,7 @@ function connectionLost(socket) {
   setServerState('down');
   if (state.call) {
     teardownCall();
-    toast('Verbindung zum Server verloren. Wir suchen neu, sobald sie wieder da ist.');
+    toast(t('Verbindung zum Server verloren. Wir suchen neu, sobald sie wieder da ist.'));
     state.searching = true;
     showScreen('search');
   }
@@ -249,9 +250,9 @@ function setServerState(s) {
   serverStateEl.className = `server-state ${s}`;
   serverStateEl.textContent = {
     ok: 'verbunden',
-    down: 'nicht erreichbar',
-    connecting: 'verbinde …',
-    blocked: 'kein Zugriff aufs lokale Netz',
+    down: t('nicht erreichbar'),
+    connecting: t('verbinde …'),
+    blocked: t('kein Zugriff aufs lokale Netz'),
   }[s];
   $('#btn-net-settings').hidden = s !== 'blocked';
   if (s === 'blocked') serverBox.open = true;
@@ -265,7 +266,7 @@ if (isNativeApp) {
   $('#btn-server-save').addEventListener('click', () => {
     const saved = setServerBase(serverInput.value);
     if (!saved) {
-      toast('Das ist keine gültige Adresse, z. B. http://192.168.0.10:3000');
+      toast(t('Das ist keine gültige Adresse, z. B. http://192.168.0.10:3000'));
       return;
     }
     serverInput.value = saved;
@@ -374,16 +375,16 @@ function handle(msg) {
       games.ended(msg.by);
       break;
     case 'game:error':
-      toast(msg.message);
+      toast(t(msg.message));
       break;
     case 'reported':
-      toast(`Danke, wir prüfen das. ${msg.name || 'Die Person'} begegnet dir nicht mehr.`, 4500);
+      toast(t`Danke, wir prüfen das. ${msg.name || t('Die Person')} begegnet dir nicht mehr.`, 4500);
       break;
     case 'blocked':
-      toast(`${msg.name} ist blockiert und begegnet dir nicht mehr.`);
+      toast(t`${msg.name} ist blockiert und begegnet dir nicht mehr.`);
       break;
     case 'feedback:ok':
-      toast('Danke! Deine Nachricht ist angekommen.');
+      toast(t('Danke! Deine Nachricht ist angekommen.'));
       break;
     case 'banned':
       teardownCall();
@@ -397,7 +398,7 @@ function handle(msg) {
         else if (msg.code === 'identity') login.identityMissing();
         else login.phoneMissing();
         login.ensure().then((ok) => { if (ok) startWithMic(); });
-      } else toast(msg.message);
+      } else toast(t(msg.message));
       break;
     default:
       break;
@@ -422,7 +423,7 @@ const swipe = attachSwipe(el.card, {
 
 const games = new GamesPanel($('#panel-games'), {
   send,
-  partnerName: () => (state.partner ? state.partner.name : 'Die andere Person'),
+  partnerName: () => (state.partner ? state.partner.name : t('Die andere Person')),
   pickColor,
   onGameStarted: () => selectTab('games'),
 });
@@ -467,7 +468,7 @@ const readBasics = () => {
 // Leerzeichen allein sind kein Name.
 function profileComplete() {
   const { name } = el.form.elements;
-  name.setCustomValidity(name.value && !name.value.trim() ? 'Bitte gib deinen Vornamen ein.' : '');
+  name.setCustomValidity(name.value && !name.value.trim() ? t('Bitte gib deinen Vornamen ein.') : '');
   return el.form.checkValidity();
 }
 
@@ -480,13 +481,17 @@ function showMe() {
   $('#btn-delete-start').hidden = !(login.session() && login.missing() && !me.name);
   $('#new-hint').hidden = complete;
   const signIn = login.missing(); // die Anmeldung kommt vor dem Profil
-  $('#btn-start span').textContent = complete ? 'Mikrofon an & loslegen' : signIn ? 'Anmelden' : me.name ? 'Profil ergänzen' : 'Profil anlegen';
-  $('#new-hint').textContent = signIn ? 'Zuerst meldest du dich an und bestätigst deine Handynummer. Danach legst du dein Profil an.' : me.name ? 'In deinem Profil fehlt noch etwas, zum Beispiel dein Standort.' : 'Leg zuerst kurz dein Profil an. Das dauert keine Minute.';
+  $('#btn-start span').textContent = complete ? t('Mikrofon an & loslegen') : signIn ? t('Anmelden') : me.name ? t('Profil ergänzen') : t('Profil anlegen');
+  $('#new-hint').textContent = signIn ? t('Zuerst meldest du dich an und bestätigst deine Handynummer. Danach legst du dein Profil an.') : me.name ? t('In deinem Profil fehlt noch etwas, zum Beispiel dein Standort.') : t('Leg zuerst kurz dein Profil an. Das dauert keine Minute.');
   if (!complete) return;
   const n = promptEditor.value().length;
   $('#me-card i').textContent = [...me.name][0];
   $('#me-card b').textContent = `${me.name}, ${me.age}`;
-  $('#me-card small').textContent = `Sucht ${{ w: 'Frauen', m: 'Männer', all: 'alle' }[me.seeking]} · ${me.range ? `${rangeText(me.range)} um ${me.place.name}` : me.place.name} · ${n === 1 ? '1 Prompt' : `${n || 'keine'} Prompts`}`;
+  $('#me-card small').textContent = [
+    { w: t('Sucht Frauen'), m: t('Sucht Männer'), all: t('Sucht alle') }[me.seeking],
+    me.range ? t`${rangeText(me.range)} um ${me.place.name}` : me.place.name,
+    n ? t`${n} {0|Prompt|Prompts}` : t('keine Prompts'),
+  ].join(' · ');
 }
 
 el.form.addEventListener('input', (e) => {
@@ -503,14 +508,14 @@ $('#btn-delete-start').addEventListener('click', () => $('#btn-delete').click())
 // Ein neues Profil gibt es erst nach der Anmeldung mit bestätigter Handynummer.
 async function createProfile() {
   if (!login.known()) {
-    toast('lily verbindet sich noch mit dem Server. Versuch es bitte gleich noch einmal.', 4500);
+    toast(t('lily verbindet sich noch mit dem Server. Versuch es bitte gleich noch einmal.'), 4500);
     return;
   }
   const signIn = login.missing();
   if (!await login.ensure()) return;
   showMe();
   openProfile();
-  if (signIn) toast('Geschafft! Jetzt fehlt nur noch dein Profil.');
+  if (signIn) toast(t('Geschafft! Jetzt fehlt nur noch dein Profil.'));
   else if (readBasics().name) el.form.reportValidity();
 }
 
@@ -519,7 +524,7 @@ $('#btn-start').addEventListener('click', async () => {
   state.profile = { ...readBasics(), prompts: promptEditor.value() };
   if (isNativeApp && !isStoreApp && !isConnected()) {
     serverBox.open = true;
-    toast('Keine Verbindung zum lily-Server. Prüfe unten die Server-Adresse.', 4500);
+    toast(t('Keine Verbindung zum lily-Server. Prüfe unten die Server-Adresse.'), 4500);
     return;
   }
   if (await login.ensure()) await startWithMic();
@@ -529,7 +534,7 @@ $('#btn-start').addEventListener('click', async () => {
 function openProfile() {
   if (state.searching) {
     cancelSearch();
-    toast('Suche angehalten, solange du dein Profil bearbeitest.');
+    toast(t('Suche angehalten, solange du dein Profil bearbeitest.'));
   }
   showScreen('profile');
 }
@@ -586,12 +591,12 @@ function showRange() {
   const { place: from, range } = state.profile;
   const limited = Boolean(range) && !state.wide;
   $('#search-range').hidden = !range;
-  $('#search-range').textContent = limited ? `Im Umkreis von ${rangeText(range)} um ${from.name}` : 'Wir suchen gerade überall.';
+  $('#search-range').textContent = limited ? t`Im Umkreis von ${rangeText(range)} um ${from.name}` : t('Wir suchen gerade überall.');
   $('#btn-wide').hidden = true;
   clearTimeout(wideTimer);
   if (!limited) return;
   wideTimer = setTimeout(() => {
-    $('#search-range').textContent = `Im Umkreis von ${rangeText(range)} um ${from.name} ist gerade niemand frei.`;
+    $('#search-range').textContent = t`Im Umkreis von ${rangeText(range)} um ${from.name} ist gerade niemand frei.`;
     $('#btn-wide').hidden = false;
   }, 15000);
 }
@@ -631,12 +636,12 @@ function onPaired(msg) {
     return;
   }
   teardownCall();
-  if (cancelRecording()) toast('Es geht los! Deine angefangene Aufnahme wurde verworfen.');
+  if (cancelRecording()) toast(t('Es geht los! Deine angefangene Aufnahme wurde verworfen.'));
   chats.close();
   state.searching = false;
   state.partner = msg.partner;
   state.lastCall = { call: msg.call, name: msg.partner.name, age: msg.partner.age, ref: msg.ref };
-  $('#btn-report-last').textContent = `${msg.partner.name} melden oder blockieren`;
+  $('#btn-report-last').textContent = t`${msg.partner.name} melden oder blockieren`;
   $('#btn-report-last').hidden = false;
   state.liked = false;
   state.matched = false;
@@ -646,7 +651,7 @@ function onPaired(msg) {
   const { distance } = msg.partner;
   $('#partner-dist').hidden = distance === undefined;
   $('#partner-dist').textContent = distance === undefined ? '' : distanceText(distance);
-  setStatus('Verbinde …');
+  setStatus(t('Verbinde …'));
   el.card.className = 'partner-card';
   el.likeHint.hidden = true;
   el.btnCam.hidden = true;
@@ -682,8 +687,8 @@ function onPaired(msg) {
 }
 
 const callNote = () => (state.matched
-  ? `Match mit ${state.partner.name} 💞 Gespräch läuft`
-  : `Gespräch mit ${state.partner.name} läuft`);
+  ? t`Match mit ${state.partner.name} 💞 Gespräch läuft`
+  : t`Gespräch mit ${state.partner.name} läuft`);
 
 // Bildschirm während eines Anrufs anlassen – sonst pausiert das Handy die App
 // und das Gespräch bricht ab.
@@ -729,7 +734,7 @@ function onTrack(track) {
   if (track.kind === 'audio') {
     const stream = new MediaStream([track]);
     el.remoteAudio.srcObject = stream;
-    el.remoteAudio.play().catch(() => toast('Tippe irgendwo, um den Ton zu aktivieren.'));
+    el.remoteAudio.play().catch(() => toast(t('Tippe irgendwo, um den Ton zu aktivieren.')));
     visualizer.setRemote(stream);
   } else if (track.kind === 'video') {
     state.remoteVideoTrack = track;
@@ -747,17 +752,17 @@ function onStateChange(s) {
     showLikeStatus();
   } else if (s === 'failed') {
     visualizer.connected = false;
-    setStatus('Verbindung fehlgeschlagen');
+    setStatus(t('Verbindung fehlgeschlagen'));
     toast(state.call && state.call.wasConnected
-      ? 'Die Verbindung ist abgebrochen und kam nicht zurück.'
-      : 'Es kam keine Verbindung zustande. Versuch es mit der nächsten Person.', 6000);
+      ? t('Die Verbindung ist abgebrochen und kam nicht zurück.')
+      : t('Es kam keine Verbindung zustande. Versuch es mit der nächsten Person.'), 6000);
   } else if (s === 'disconnected') {
     visualizer.connected = false;
-    setStatus('Verbindung wackelt …');
+    setStatus(t('Verbindung wackelt …'));
   }
 }
 
-const MATCH_STATUS = 'Match · Kameras an';
+const MATCH_STATUS = t('Match · Kameras an');
 
 function setStatus(text, kind = '') {
   el.partnerStatus.textContent = text;
@@ -766,15 +771,15 @@ function setStatus(text, kind = '') {
 
 function showLikeStatus() {
   if (state.matched) setStatus(MATCH_STATUS, 'love');
-  else if (state.likedBy) setStatus(`${state.partner.name} wartet auf dein ♥`, 'love');
-  else if (state.liked) setStatus('Du hast ♥ gegeben', 'love');
-  else setStatus('Nur Stimme · Kamera aus', 'ok');
+  else if (state.likedBy) setStatus(t`${state.partner.name} wartet auf dein ♥`, 'love');
+  else if (state.liked) setStatus(t('Du hast ♥ gegeben'), 'love');
+  else setStatus(t('Nur Stimme · Kamera aus'), 'ok');
 }
 
 function onPartnerLiked() {
   if (!state.call || state.matched) return;
   state.likedBy = true;
-  $('#liked-you-text').textContent = `${state.partner.name} mag dich und wartet auf dein ♥`;
+  $('#liked-you-text').textContent = t`${state.partner.name} mag dich und wartet auf dein ♥`;
   $('#liked-you').hidden = false;
   el.card.classList.add('liked-by');
   el.btnLike.classList.add('wanted');
@@ -791,32 +796,32 @@ function clearPartnerLike() {
 function onLiked() {
   state.liked = true;
   el.btnLike.classList.add('active');
-  setStatus('Du hast ♥ gegeben', 'love');
-  el.likeHint.textContent = `Du magst ${state.partner.name}. Swipt ${state.partner.name} auch nach rechts, gehen eure Kameras an.`;
+  setStatus(t('Du hast ♥ gegeben'), 'love');
+  el.likeHint.textContent = t`Du magst ${state.partner.name}. Swipt ${state.partner.name} auch nach rechts, gehen eure Kameras an.`;
   el.likeHint.hidden = false;
 }
 
 // Nach dem Match bedeutet „rechts“: Chat behalten
 function setLikeMeaning(keeps) {
   el.btnLike.classList.remove('active');
-  el.btnLike.title = keeps ? 'Chat behalten und weiter (→)' : 'Gefällt mir (→)';
-  el.btnLike.setAttribute('aria-label', keeps ? 'Chat behalten und weiter' : 'Nach rechts swipen');
-  $('#stamp-right').textContent = keeps ? 'BEHALTEN' : 'LIKE';
+  el.btnLike.title = keeps ? t('Chat behalten und weiter (→)') : t('Gefällt mir (→)');
+  el.btnLike.setAttribute('aria-label', keeps ? t('Chat behalten und weiter') : t('Nach rechts swipen'));
+  $('#stamp-right').textContent = keeps ? t('BEHALTEN') : t('LIKE');
 }
 
 async function onMatch() {
   state.matched = true;
   clearPartnerLike();
   setLikeMeaning(true);
-  el.likeHint.textContent = '→ Chat behalten und weiter · ← nächste Person';
+  el.likeHint.textContent = t('→ Chat behalten und weiter · ← nächste Person');
   el.likeHint.hidden = false;
   el.btnCam.hidden = false;
   el.btnEnd.hidden = false;
   setStatus(MATCH_STATUS, 'love');
   callService.update(callNote());
-  addChat(`Ihr habt ein Match mit ${state.partner.name}! 💞`, 'sys');
+  addChat(t`Ihr habt ein Match mit ${state.partner.name}! 💞`, 'sys');
 
-  $('#match-text').textContent = `Du und ${state.partner.name} habt beide nach rechts geswipt. Eure Kameras gehen jetzt an.`;
+  $('#match-text').textContent = t`Du und ${state.partner.name} habt beide nach rechts geswipt. Eure Kameras gehen jetzt an.`;
   const overlay = $('#match-overlay');
   overlay.hidden = false;
   setTimeout(() => { overlay.hidden = true; }, 2800);
@@ -841,7 +846,7 @@ async function setCamera(on) {
     try {
       state.camTrack = await getCameraTrack({ demo: state.demo, label: state.profile.name });
     } catch {
-      toast('Deine Kamera konnte nicht gestartet werden. Ihr hört euch aber weiter.');
+      toast(t('Deine Kamera konnte nicht gestartet werden. Ihr hört euch aber weiter.'));
       return;
     }
     if (!state.call) {
@@ -862,7 +867,7 @@ async function setCamera(on) {
     state.camOn = false;
   }
   el.btnCam.classList.toggle('off', !state.camOn);
-  el.btnCam.title = state.camOn ? 'Kamera aus' : 'Kamera an';
+  el.btnCam.title = state.camOn ? t('Kamera aus') : t('Kamera an');
 }
 
 function skipPartner() {
@@ -877,11 +882,11 @@ function skipPartner() {
 function keepPartner() {
   if (!state.call) return;
   if (!send({ type: 'keep', call: state.lastCall.call })) {
-    toast('Keine Verbindung. Versuch es bitte gleich noch einmal.');
+    toast(t('Keine Verbindung. Versuch es bitte gleich noch einmal.'));
     return;
   }
   chats.add(state.lastCall, state.chatLog);
-  toast(`Chat gespeichert. Behält ${state.partner.name} ihn auch, könnt ihr weiterschreiben.`, 4500);
+  toast(t`Chat gespeichert. Behält ${state.partner.name} ihn auch, könnt ihr weiterschreiben.`, 4500);
   teardownCall();
   state.searching = true; // der Server reiht uns automatisch neu ein
   showScreen('search');
@@ -893,7 +898,7 @@ function closeKeep(keep) {
   if (keep) {
     chats.add(state.lastCall, state.chatLog);
     send({ type: 'chat:join', chat: call });
-    toast(`Chat mit ${state.lastCall.name} gespeichert.`);
+    toast(t`Chat mit ${state.lastCall.name} gespeichert.`);
   } else {
     send({ type: 'chat:leave', chat: call });
   }
@@ -908,17 +913,17 @@ function onPartnerLeft(msg) {
     if (state.searching) join();
     return;
   }
-  const name = state.partner ? state.partner.name : 'Die Person';
+  const name = state.partner ? state.partner.name : t('Die Person');
   const wasMatch = msg.wasMatch || state.matched;
   teardownCall();
   if (msg.reason === 'kept') {
-    $('#keep-title').textContent = `${name} möchte in Kontakt bleiben`;
-    $('#keep-text').textContent = `${name} hat euren Chat behalten. Behältst du ihn auch, könnt ihr euch weiter schreiben.`;
+    $('#keep-title').textContent = t`${name} möchte in Kontakt bleiben`;
+    $('#keep-text').textContent = t`${name} hat euren Chat behalten. Behältst du ihn auch, könnt ihr euch weiter schreiben.`;
     $('#keep-overlay').hidden = false;
   } else if (wasMatch && msg.reason !== 'skipped') {
-    showEnded('Anruf beendet', `${name} hat aufgelegt. Schön, dass ihr euch kennengelernt habt!`);
+    showEnded(t('Anruf beendet'), t`${name} hat aufgelegt. Schön, dass ihr euch kennengelernt habt!`);
   } else {
-    toast(msg.reason === 'skipped' ? `${name} ist weitergezogen. Wir suchen jemand Neues.` : `${name} ist nicht mehr da. Wir suchen jemand Neues.`);
+    toast(msg.reason === 'skipped' ? t`${name} ist weitergezogen. Wir suchen jemand Neues.` : t`${name} ist nicht mehr da. Wir suchen jemand Neues.`);
     startSearch();
   }
 }
@@ -967,7 +972,7 @@ el.btnMute.addEventListener('click', () => {
   state.muted = !state.muted;
   if (state.mic) state.mic.getAudioTracks()[0].enabled = !state.muted;
   el.btnMute.classList.toggle('off', state.muted);
-  el.btnMute.title = state.muted ? 'Stummschaltung aufheben' : 'Stummschalten';
+  el.btnMute.title = state.muted ? t('Stummschaltung aufheben') : t('Stummschalten');
 });
 
 el.btnCam.addEventListener('click', () => setCamera(!state.camOn));
@@ -976,7 +981,7 @@ el.btnEnd.addEventListener('click', () => {
   send({ type: 'leave' });
   const name = state.partner ? state.partner.name : '';
   teardownCall();
-  showEnded('Anruf beendet', `Du hast das Gespräch mit ${name} beendet.`);
+  showEnded(t('Anruf beendet'), t`Du hast das Gespräch mit ${name} beendet.`);
 });
 
 $('#btn-again').addEventListener('click', () => {
@@ -993,7 +998,7 @@ const safety = setupSafety({
   send,
   async onWipe() {
     if (!await login.deleteAccount()) {
-      toast('Dein Konto konnten wir gerade nicht löschen. Prüf deine Verbindung und versuch es noch einmal.', 5000);
+      toast(t('Dein Konto konnten wir gerade nicht löschen. Prüf deine Verbindung und versuch es noch einmal.'), 5000);
       return false;
     }
     chats.leaveAll();
@@ -1058,7 +1063,7 @@ function onBackButton() {
   if (open('#keep-overlay')) return void closeKeep(false);
   if (open('#ended-overlay')) return void $('#btn-home').click();
   if (state.call) {
-    toast(state.matched ? 'Zum Auflegen tippe auf den roten Hörer.' : 'Zum Weiterziehen tippe auf ✕.');
+    toast(state.matched ? t('Zum Auflegen tippe auf den roten Hörer.') : t('Zum Weiterziehen tippe auf ✕.'));
     return;
   }
   if (currentScreen() === 'chats' && chats.back()) return;
@@ -1097,7 +1102,7 @@ for (const t of $$('.tab')) t.addEventListener('click', () => selectTab(t.datase
 function resetChat() {
   for (const m of state.chatLog) if (m.image) forgetImage(`call:${m.id}`);
   state.chatLog = [];
-  el.chatList.innerHTML = '<li class="chat-empty">Kein Mikro zur Hand? Hier könnt ihr auch schreiben.</li>';
+  el.chatList.innerHTML = `<li class="chat-empty">${t('Kein Mikro zur Hand? Hier könnt ihr auch schreiben.')}</li>`;
   el.chatDot.hidden = true;
 }
 
@@ -1147,7 +1152,7 @@ async function init() {
   setVoiceDemo(state.demo);
   clips.prune([...promptEditor.clipKeys(), ...chats.clipKeys(), ...ownStickers.clipKeys()]).catch(() => {});
   $('#btn-demo').hidden = isStoreApp;
-  if (state.demo) $('#start-hint').textContent = 'Demo-Modus: Testton statt Mikrofon, gezeichnete Kamera.';
+  if (state.demo) $('#start-hint').textContent = t('Demo-Modus: Testton statt Mikrofon, gezeichnete Kamera.');
   state.device = await deviceId(); // vor dem Verbinden, sonst greift eine Blockierung nicht
   connect();
 }

@@ -32,7 +32,7 @@ public class CallService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String text = intent != null ? intent.getStringExtra(EXTRA_TEXT) : null;
-        Notification notification = buildNotification(text != null ? text : "Gespräch läuft");
+        Notification notification = buildNotification(text != null ? text : getString(R.string.call_running));
         if (active) {
             // Nur den Text ändern. Ein zweites startForeground() könnte Android im
             // Hintergrund ablehnen – und damit das laufende Gespräch beenden.
@@ -57,8 +57,8 @@ public class CallService extends Service {
     private Notification buildNotification(String text) {
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (manager.getNotificationChannel(CHANNEL_ID) == null) {
-            NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "Laufende Gespräche", NotificationManager.IMPORTANCE_LOW);
-            channel.setDescription("Zeigt an, dass ein lily-Gespräch läuft, während die App im Hintergrund ist.");
+            NotificationChannel channel = new NotificationChannel(CHANNEL_ID, getString(R.string.calls_channel), NotificationManager.IMPORTANCE_LOW);
+            channel.setDescription(getString(R.string.calls_channel_info));
             channel.setShowBadge(false);
             manager.createNotificationChannel(channel);
         }

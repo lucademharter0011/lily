@@ -1,12 +1,13 @@
 // Schnelle Smileys: im Gespräch fliegen sie über die Karte, im Chat hängen sie an einer Nachricht.
 
+import { t } from './i18n.js';
 import { $ } from './ui.js';
 
 // Gleiche Liste wie in server/media.js
 export const REACTIONS = ['❤️', '😂', '😍', '😘', '😮', '🔥', '👏', '😢'];
 
 export const reactionButtons = () => REACTIONS
-  .map((e) => `<button type="button" data-react="${e}" aria-label="Mit ${e} reagieren">${e}</button>`).join('');
+  .map((e) => `<button type="button" data-react="${e}" aria-label="${t`Mit ${e} reagieren`}">${e}</button>`).join('');
 
 const MAX_FLYING = 40;
 

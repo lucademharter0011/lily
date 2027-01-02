@@ -1,5 +1,6 @@
 // Sprachaufnahmen: aufnehmen und abspielen, für Prompts und Chats.
 
+import { t } from './i18n.js';
 import { $, $$, esc, toast } from './ui.js';
 import { getMicStream, stopStream, mediaErrorText } from './media.js';
 import { clips } from './clips.js';
@@ -56,13 +57,13 @@ export async function startRecording({ maxSecs, onTick, onDone }) {
       secs = Math.min(maxSecs, (Date.now() - started) / 1000);
       if (!mine.keep) return finish(null);
       if (secs < 1) {
-        toast('Das war zu kurz. Sprich mindestens eine Sekunde.');
+        toast(t('Das war zu kurz. Sprich mindestens eine Sekunde.'));
         return finish(null);
       }
       const mime = (recorder.mimeType || mimeType || '').split(';')[0];
       const data = await toBase64(new Blob(chunks)).catch(() => '');
       if (!data || data.length > MAX_CHARS) {
-        toast(data ? 'Die Aufnahme ist zu groß. Nimm dich bitte kürzer auf.' : 'Die Aufnahme hat nicht geklappt. Versuch es noch einmal.');
+        toast(data ? t('Die Aufnahme ist zu groß. Nimm dich bitte kürzer auf.') : t('Die Aufnahme hat nicht geklappt. Versuch es noch einmal.'));
         return finish(null);
       }
       return finish({ mime, secs: Math.max(1, Math.round(secs)), data });
@@ -75,7 +76,7 @@ export async function startRecording({ maxSecs, onTick, onDone }) {
       if (now >= maxSecs) stopRecording();
     }, 200);
   } catch (err) {
-    toast(typeof MediaRecorder === 'undefined' ? 'Dein Browser kann leider nicht aufnehmen.' : mediaErrorText(err), 5000);
+    toast(typeof MediaRecorder === 'undefined' ? t('Dein Browser kann leider nicht aufnehmen.') : mediaErrorText(err), 5000);
     finish(null);
   }
   return undefined;
@@ -106,7 +107,7 @@ export const setVoiceLoader = (kind, load) => { loaders[kind] = load; };
 const ICONS = '<svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M8 5v14l11-7z"/></svg><svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>';
 
 export const voiceHtml = (key, secs) => `
-  <button type="button" class="voice" data-voice="${esc(key)}" data-secs="${Number(secs) || 0}" aria-label="Aufnahme abspielen, ${Number(secs) || 0} Sekunden">
+  <button type="button" class="voice" data-voice="${esc(key)}" data-secs="${Number(secs) || 0}" aria-label="${t`Aufnahme abspielen, ${Number(secs) || 0} Sekunden`}">
     ${ICONS}<i><b></b></i><time>${secsText(secs)}</time>
   </button>`;
 
@@ -140,7 +141,7 @@ export function stopVoice() {
 async function toggle(key) {
   if (playing === key) {
     if (!audio.paused) audio.pause();
-    else audio.play().catch(() => toast('Die Aufnahme lässt sich hier nicht abspielen.'));
+    else audio.play().catch(() => toast(t('Die Aufnahme lässt sich hier nicht abspielen.')));
     return;
   }
   unload();
@@ -151,7 +152,7 @@ async function toggle(key) {
   loading = null;
   if (!clip) {
     paintVoices();
-    toast('Die Aufnahme ist nicht mehr da.');
+    toast(t('Die Aufnahme ist nicht mehr da.'));
     return;
   }
   const bytes = Uint8Array.from(atob(clip.data), (c) => c.charCodeAt(0));
@@ -160,7 +161,7 @@ async function toggle(key) {
   audio.src = url;
   audio.play().catch((err) => {
     // Manche Browser wollen nach dem Laden einen zweiten Tipp.
-    toast(err.name === 'NotAllowedError' ? 'Tippe noch einmal zum Abspielen.' : 'Die Aufnahme lässt sich hier nicht abspielen.');
+    toast(err.name === 'NotAllowedError' ? t('Tippe noch einmal zum Abspielen.') : t('Die Aufnahme lässt sich hier nicht abspielen.'));
     paintVoices();
   });
 }

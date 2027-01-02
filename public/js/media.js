@@ -1,26 +1,27 @@
 // Mikrofon und Kamera. Im Demo-Modus (?demo oder nach Klick im Fehlerdialog)
 // werden synthetische Spuren erzeugt, damit man die App ohne Hardware testen kann.
 
+import { t } from './i18n.js';
 import { isNativeApp } from './native.js';
 
 export function mediaErrorText(err) {
   if (!navigator.mediaDevices) {
-    return 'Dein Browser erlaubt Mikrofon-Zugriff nur über HTTPS oder auf localhost.';
+    return t('Dein Browser erlaubt Mikrofon-Zugriff nur über HTTPS oder auf localhost.');
   }
   switch (err && err.name) {
     case 'NotAllowedError':
     case 'SecurityError':
       if (isNativeApp) {
-        return 'lily darf dein Mikrofon nicht benutzen. Tippe auf „Einstellungen öffnen“, dann auf „Berechtigungen“ und erlaube das Mikrofon.';
+        return t('lily darf dein Mikrofon nicht benutzen. Tippe auf „Einstellungen öffnen“, dann auf „Berechtigungen“ und erlaube das Mikrofon.');
       }
-      return 'Du hast den Mikrofon-Zugriff blockiert. Erlaube ihn in der Adressleiste und versuch es noch mal.';
+      return t('Du hast den Mikrofon-Zugriff blockiert. Erlaube ihn in der Adressleiste und versuch es noch mal.');
     case 'NotFoundError':
     case 'OverconstrainedError':
-      return 'Wir haben kein Mikrofon gefunden. Schließ eins an und versuch es noch mal.';
+      return t('Wir haben kein Mikrofon gefunden. Schließ eins an und versuch es noch mal.');
     case 'NotReadableError':
-      return 'Dein Mikrofon wird gerade von einer anderen App benutzt.';
+      return t('Dein Mikrofon wird gerade von einer anderen App benutzt.');
     default:
-      return 'Das Mikrofon konnte nicht gestartet werden.';
+      return t('Das Mikrofon konnte nicht gestartet werden.');
   }
 }
 

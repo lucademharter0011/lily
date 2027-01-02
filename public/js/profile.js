@@ -2,7 +2,9 @@
 // Wochenende“ …), geschrieben, gesprochen oder beides. Man bearbeitet sie im eigenen
 // Profil, die andere Person sieht und hört sie im Anruf unter „Profil“.
 
+import { t } from './i18n.js';
 import { $, $$, esc, toast } from './ui.js';
+import { PROMPTS } from './prompts.js';
 import { clips, promptClip } from './clips.js';
 import { startRecording, stopRecording, cancelRecording, stopVoice, voiceHtml, paintVoices, secsText } from './voice.js';
 
@@ -12,24 +14,6 @@ const MAX_PROMPTS = 6;
 const MAX_TEXT = 300;
 const MAX_AUDIO_SECS = 30;
 
-// title: Überschrift, hint: Beispiel im leeren Feld
-const PROMPTS = [
-  { title: 'Über mich', hint: 'z. B. Krankenpfleger aus Graz, lache zu laut im Kino' },
-  { title: 'Das mag ich', hint: 'z. B. Konzerte, scharfes Essen, lange Spaziergänge' },
-  { title: 'Das mag ich gar nicht', hint: 'z. B. Unpünktlichkeit und Rosinen im Kuchen' },
-  { title: 'Meine Hobbys', hint: 'z. B. Klettern, Zocken, alte Kameras sammeln' },
-  { title: 'Mein perfektes Wochenende', hint: 'z. B. Ausschlafen, Flohmarkt, abends mit Freunden kochen' },
-  { title: 'Damit bringst du mich zum Lachen', hint: 'z. B. schlechte Wortwitze, immer' },
-  { title: 'Darüber kann ich stundenlang reden', hint: 'z. B. Weltraum, True Crime, mein Hund' },
-  { title: 'Frag mich nach …', hint: 'z. B. meiner Reise mit dem Nachtzug' },
-  { title: 'Das suche ich', hint: 'z. B. etwas Ernstes, aber ohne Eile' },
-  { title: 'Das wünsche ich mir von dir', hint: 'z. B. Humor und Ehrlichkeit' },
-  { title: 'Läuft bei mir in Dauerschleife', hint: 'z. B. ein Album, eine Serie, ein Podcast' },
-  { title: 'Mein Lieblingsessen', hint: 'z. B. Käsespätzle nach Omas Rezept' },
-  { title: 'Da will ich unbedingt mal hin', hint: 'z. B. Island im Winter' },
-  { title: 'Zwei Wahrheiten, eine Lüge', hint: 'Drei Dinge über dich – was stimmt nicht?' },
-  { title: 'Das wissen nur wenige über mich', hint: 'z. B. ich war mal Jugendmeister im Minigolf' },
-];
 const DEFAULT_TITLES = ['Über mich', 'Das mag ich'];
 
 function loadPrompts() {
@@ -94,7 +78,7 @@ export class PromptEditor {
       e.preventDefault();
       const title = e.target.elements.title.value.replace(/\s+/g, ' ').trim();
       if (!title) return;
-      if (this.has(title)) return toast(`„${title}“ hast du schon.`);
+      if (this.has(title)) return toast(t`„${title}“ hast du schon.`);
       this.pick(title);
     });
 
@@ -139,7 +123,7 @@ export class PromptEditor {
     if (this.recording === gone) cancelRecording();
     if (gone.text.trim() || gone.audio) {
       this.removed.set(gone.title, gone);
-      toast(`„${gone.title}“ entfernt. Fügst du es gleich wieder hinzu, ist deine Antwort noch da.`);
+      toast(t`„${t(gone.title)}“ entfernt. Fügst du es gleich wieder hinzu, ist deine Antwort noch da.`);
     }
     this.save();
     this.render();
@@ -167,7 +151,7 @@ export class PromptEditor {
             this.save();
             if (old) clips.del(promptClip(old.id)).catch(() => {});
           } catch {
-            toast('Die Aufnahme ließ sich nicht speichern. Ist der Speicher voll?');
+            toast(t('Die Aufnahme ließ sich nicht speichern. Ist der Speicher voll?'));
           }
         }
         if (this.recording === prompt) this.recording = null;
@@ -190,10 +174,10 @@ export class PromptEditor {
     this.replacing = replacing;
     $('#prompt-picks').innerHTML = PROMPTS
       .filter((p) => !this.has(p.title))
-      .map((p) => `<button type="button" class="chip" data-title="${esc(p.title)}">${esc(p.title)}</button>`)
+      .map((p) => `<button type="button" class="chip" data-title="${esc(p.title)}">${esc(t(p.title))}</button>`)
       .join('');
-    $('#prompt-picker-title').textContent = replacing ? `„${replacing.title}“ ändern in …` : 'Worüber möchtest du erzählen?';
-    $('#prompt-custom .btn').textContent = replacing ? 'Ändern' : 'Hinzufügen';
+    $('#prompt-picker-title').textContent = replacing ? t`„${t(replacing.title)}“ ändern in …` : t('Worüber möchtest du erzählen?');
+    $('#prompt-custom .btn').textContent = replacing ? t('Ändern') : t('Hinzufügen');
     $('#prompt-custom').reset();
     this.overlay.hidden = false;
   }
@@ -206,19 +190,19 @@ export class PromptEditor {
   audioRow(p) {
     if (this.recording === p) {
       return `<div class="prompt-audio rec">
-        <i aria-hidden="true"></i><time>Mikrofon startet …</time>
-        <button type="button" class="btn ghost small" data-do="cancel">Abbrechen</button>
-        <button type="button" class="btn primary small" data-do="stop">Fertig</button>
+        <i aria-hidden="true"></i><time>${t('Mikrofon startet …')}</time>
+        <button type="button" class="btn ghost small" data-do="cancel">${t('Abbrechen')}</button>
+        <button type="button" class="btn primary small" data-do="stop">${t('Fertig')}</button>
       </div>`;
     }
     if (p.audio) {
       return `<div class="prompt-audio">
         ${voiceHtml(promptClip(p.audio.id), p.audio.secs)}
-        <button type="button" class="icon-btn" data-do="record" title="Neu aufnehmen" aria-label="Neu aufnehmen">${MIC}</button>
-        <button type="button" class="icon-btn" data-do="unrecord" title="Aufnahme löschen" aria-label="Aufnahme löschen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+        <button type="button" class="icon-btn" data-do="record" title="${t('Neu aufnehmen')}" aria-label="${t('Neu aufnehmen')}">${MIC}</button>
+        <button type="button" class="icon-btn" data-do="unrecord" title="${t('Aufnahme löschen')}" aria-label="${t('Aufnahme löschen')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
       </div>`;
     }
-    return `<div class="prompt-audio"><button type="button" class="btn ghost small" data-do="record">${MIC} Antwort aufnehmen</button></div>`;
+    return `<div class="prompt-audio"><button type="button" class="btn ghost small" data-do="record">${MIC} ${t('Antwort aufnehmen')}</button></div>`;
   }
 
   render() {
@@ -227,15 +211,15 @@ export class PromptEditor {
       return `
         <div class="prompt-edit" data-index="${i}">
           <div class="prompt-top">
-            <label for="prompt-${i}">${esc(p.title)}</label>
-            <button type="button" class="icon-btn" data-do="change" title="Prompt ändern" aria-label="„${esc(p.title)}“ ändern">
+            <label for="prompt-${i}">${esc(t(p.title))}</label>
+            <button type="button" class="icon-btn" data-do="change" title="${t('Prompt ändern')}" aria-label="${t`„${esc(t(p.title))}“ ändern`}">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>
             </button>
-            <button type="button" class="icon-btn" data-do="remove" title="Entfernen" aria-label="„${esc(p.title)}“ entfernen">
+            <button type="button" class="icon-btn" data-do="remove" title="${t('Entfernen')}" aria-label="${t`„${esc(t(p.title))}“ entfernen`}">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
             </button>
           </div>
-          <textarea id="prompt-${i}" rows="2" maxlength="${MAX_TEXT}" placeholder="${esc(known ? known.hint : 'Schreib, was du magst …')}">${esc(p.text)}</textarea>
+          <textarea id="prompt-${i}" rows="2" maxlength="${MAX_TEXT}" placeholder="${esc(known ? t(known.hint) : t('Schreib, was du magst …'))}">${esc(p.text)}</textarea>
           <span class="prompt-count">${p.text.length}/${MAX_TEXT}</span>
           ${this.audioRow(p)}
         </div>`;
@@ -250,16 +234,16 @@ export function renderPartnerProfile(root, partner) {
   const name = esc(partner.name);
   const prompts = partner.prompts || []; // ältere Server schicken keine mit
   root.innerHTML = prompts.length
-    ? `<h2 class="profile-title">Über ${name}</h2>
+    ? `<h2 class="profile-title">${t`Über ${name}`}</h2>
        ${prompts.map((p) => `
          <article class="prompt-view">
-           <h3>${esc(p.title)}</h3>
+           <h3>${esc(t(p.title))}</h3>
            ${p.audio ? voiceHtml(`partner:${p.audio.id}`, p.audio.secs) : ''}
            ${p.text ? `<p>${esc(p.text)}</p>` : ''}
          </article>`).join('')}`
     : `<div class="profile-empty">
-         <p>${name} hat noch nichts über sich erzählt.</p>
-         <span>Frag einfach nach – unter „Spiele“ findest du bei „Fragen“ viele Ideen.</span>
+         <p>${t`${name} hat noch nichts über sich erzählt.`}</p>
+         <span>${t('Frag einfach nach – unter „Spiele“ findest du bei „Fragen“ viele Ideen.')}</span>
        </div>`;
   root.scrollTop = 0;
 }

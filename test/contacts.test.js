@@ -212,7 +212,7 @@ test('Telefonnummer schicken: nur im gespeicherten Chat und nur echte Nummern', 
 test('Nummern lassen sich so eintippen, wie man sie kennt', async () => {
   const fs = require('node:fs');
   const path = require('node:path');
-  const code = fs.readFileSync(path.join(__dirname, '../public/js/phone.js'), 'utf8').replace(/^import .*$/m, '');
+  const code = fs.readFileSync(path.join(__dirname, '../public/js/phone.js'), 'utf8').replace(/^import .*$/gm, '');
   const { readPhone } = await import(`data:text/javascript,${encodeURIComponent(code)}`);
   for (const text of ['+43 660 1234567', '0043 660/1234567', '+43 (0) 660 123-45-67', ' +43.660.1234567 ']) {
     assert.equal(readPhone(text), '+436601234567', text);

@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { esc, toast } from './ui.js';
 import whoami from './games/whoami.js';
 import dice from './games/dice.js';
@@ -9,20 +10,20 @@ const MODULES = { whoami, dice, chess, mill };
 
 const LOBBY = {
   questions: {
-    title: 'Fragen',
+    title: t('Fragen'),
     icon: '<span class="gt-icon questions">?</span>',
-    info: 'Fragt euch abwechselnd: aus der Liste aussuchen, zufällig ziehen oder selbst schreiben.',
+    info: t('Fragt euch abwechselnd: aus der Liste aussuchen, zufällig ziehen oder selbst schreiben.'),
   },
   whoami,
   thisorthat: {
-    title: 'Dies oder Das',
+    title: t('Dies oder Das'),
     icon: '<span class="gt-icon tot">A/B</span>',
-    info: 'Wählt heimlich und deckt dann auf. Wie gut passt ihr zusammen?',
+    info: t('Wählt heimlich und deckt dann auf. Wie gut passt ihr zusammen?'),
   },
   cards: {
-    title: 'Kartenduell',
+    title: t('Kartenduell'),
     icon: '<span class="gt-icon cards">+2</span>',
-    info: 'Lege gleiche Farbe oder Zahl ab. Wer zuerst keine Karten mehr hat, gewinnt.',
+    info: t('Lege gleiche Farbe oder Zahl ab. Wer zuerst keine Karten mehr hat, gewinnt.'),
   },
   dice,
   chess,
@@ -30,8 +31,8 @@ const LOBBY = {
 };
 
 const SYMBOL = { skip: '⊘', reverse: '⇄', draw2: '+2', wild: '✦', wild4: '+4' };
-const VALUE_NAME = { skip: 'Aussetzen', reverse: 'Richtungswechsel', draw2: '+2', wild: 'Farbwahl', wild4: '+4 Farbwahl' };
-const COLOR_NAME = { rose: 'Rosé', sky: 'Himmel', mint: 'Minze', sun: 'Sonne' };
+const VALUE_NAME = { skip: t('Aussetzen'), reverse: t('Richtungswechsel'), draw2: '+2', wild: t('Farbwahl'), wild4: t('+4 Farbwahl') };
+const COLOR_NAME = { rose: t('Rosé'), sky: t('Himmel'), mint: t('Minze'), sun: t('Sonne') };
 
 function cardLabel(c) {
   const v = VALUE_NAME[c.value] ?? c.value;
@@ -86,7 +87,7 @@ export class GamesPanel {
 
   update({ game, state, startedBy }) {
     if (!LOBBY[game]) {
-      toast('Dieses Spiel kennt deine Version noch nicht. Bitte aktualisiere lily.');
+      toast(t('Dieses Spiel kennt deine Version noch nicht. Bitte aktualisiere lily.'));
       return;
     }
     const isNew = this.game !== game;
@@ -95,7 +96,7 @@ export class GamesPanel {
     this.state = state;
     this.ui = { fresh: true };
     if (isNew && startedBy === 'them') {
-      toast(`${this.partnerName()} hat „${LOBBY[game].title}“ gestartet.`);
+      toast(t`${this.partnerName()} hat „${LOBBY[game].title}“ gestartet.`);
       this.onGameStarted();
     }
     this.render();
@@ -105,7 +106,7 @@ export class GamesPanel {
   }
 
   ended(by) {
-    if (by === 'them' && this.game) toast(`${this.partnerName()} hat das Spiel beendet.`);
+    if (by === 'them' && this.game) toast(t`${this.partnerName()} hat das Spiel beendet.`);
     this.reset();
   }
 
@@ -181,7 +182,7 @@ export class GamesPanel {
     if (MODULES[this.game]) return MODULES[this.game].submit(e.target, this.context);
     const input = e.target.elements.q;
     const text = input.value.trim();
-    if (text.length < 3) return toast('Deine Frage ist zu kurz.');
+    if (text.length < 3) return toast(t('Deine Frage ist zu kurz.'));
     this.action({ kind: 'custom', text });
   }
 
@@ -198,7 +199,7 @@ export class GamesPanel {
       questions: () => this.questionsHtml(),
       thisorthat: () => this.totHtml(),
     }[this.game]();
-    const confirmQuit = mod && !mod.over(this.state) ? 'data-confirm="Wirklich beenden?"' : '';
+    const confirmQuit = mod && !mod.over(this.state) ? `data-confirm="${t('Wirklich beenden?')}"` : '';
 
     // Halb Getipptes überlebt das Neuzeichnen, z. B. wenn die andere Person gerade etwas tut
     const typing = this.root.querySelector('[data-keep]');
@@ -207,7 +208,7 @@ export class GamesPanel {
       <div class="game">
         <div class="game-head">
           <b>${LOBBY[this.game].title}</b>
-          <button class="btn ghost small" data-quit ${confirmQuit}>Beenden</button>
+          <button class="btn ghost small" data-quit ${confirmQuit}>${t('Beenden')}</button>
         </div>
         ${body}
       </div>`;
@@ -224,7 +225,7 @@ export class GamesPanel {
   lobbyHtml() {
     return `
       <div class="games-lobby">
-        <p class="muted">Spielt etwas zusammen, während ihr redet. Beide sehen das Spiel sofort.</p>
+        <p class="muted">${t('Spielt etwas zusammen, während ihr redet. Beide sehen das Spiel sofort.')}</p>
         ${Object.entries(LOBBY).map(([key, g]) => `
           <button class="game-tile" data-start="${key}">
             ${g.icon}
@@ -242,50 +243,51 @@ export class GamesPanel {
     let status;
     let detail = this.cardsEventText(s);
     if (s.winner === 'me') {
-      status = 'Du hast gewonnen! 🎉';
-      detail = 'Lust auf eine Revanche?';
+      status = t('Du hast gewonnen! 🎉');
+      detail = t('Lust auf eine Revanche?');
     } else if (s.winner === 'them') {
-      status = `${name} hat gewonnen.`;
-      detail = 'Lust auf eine Revanche?';
+      status = t`${name} hat gewonnen.`;
+      detail = t('Lust auf eine Revanche?');
     } else if (s.myTurn) {
-      status = s.hasDrawn ? 'Spiel die gezogene Karte oder passe.' : 'Du bist dran.';
+      status = s.hasDrawn ? t('Spiel die gezogene Karte oder passe.') : t('Du bist dran.');
     } else {
-      status = `${name} ist dran …`;
+      status = t`${name} ist dran …`;
     }
 
     return `
-      <div class="cg-score"><span>Runde ${s.round}</span><span>Du <b>${s.scores.me}</b> : <b>${s.scores.them}</b> ${name}</span></div>
-      <div class="opp-hand"><div class="fan">${backs}</div><span>${name}: ${s.opponentCount} ${s.opponentCount === 1 ? 'Karte' : 'Karten'}</span></div>
+      <div class="cg-score"><span>${t`Runde ${s.round}`}</span><span>${t('Du')} <b>${s.scores.me}</b> : <b>${s.scores.them}</b> ${name}</span></div>
+      <div class="opp-hand"><div class="fan">${backs}</div><span>${name}: ${t`${s.opponentCount} {0|Karte|Karten}`}</span></div>
       <div class="cg-table">
-        <button class="pile" data-draw ${s.myTurn && !s.hasDrawn ? '' : 'disabled'} title="Karte ziehen">
-          <span class="gcard back"></span>Ziehen (${s.drawPile})
+        <button class="pile" data-draw ${s.myTurn && !s.hasDrawn ? '' : 'disabled'} title="${t('Karte ziehen')}">
+          <span class="gcard back"></span>${t`Ziehen (${s.drawPile})`}
         </button>
         <div class="discard" style="--cur: var(--c-${s.color})">
           ${cardHtml(s.top, { inert: true })}
-          <span>Farbe: ${COLOR_NAME[s.color]}</span>
+          <span>${t`Farbe: ${COLOR_NAME[s.color]}`}</span>
         </div>
       </div>
       <div class="cg-status ${s.myTurn ? 'turn' : ''}"><b>${status}</b><small>${detail}</small></div>
       <div class="my-hand fan ${s.myTurn ? 'turn' : ''}">${s.hand.map((c, i) => cardHtml(c, { playable: c.playable, style: fanStyle(i, s.hand.length) })).join('')}</div>
       <div class="cg-actions">
-        ${s.hasDrawn ? '<button class="btn small" data-pass>Passen</button>' : ''}
-        ${s.winner ? '<button class="btn primary small" data-rematch>Revanche</button>' : ''}
+        ${s.hasDrawn ? `<button class="btn small" data-pass>${t('Passen')}</button>` : ''}
+        ${s.winner ? `<button class="btn primary small" data-rematch>${t('Revanche')}</button>` : ''}
       </div>`;
   }
 
   cardsEventText(s) {
     const ev = s.event;
     const name = this.name;
-    if (!ev || ev.type === 'deal') return s.round > 1 ? 'Neue Runde, neues Glück.' : 'Jeder hat 7 Karten. Viel Spaß!';
-    if (ev.type === 'draw') return ev.by === 'me' ? 'Du hast eine Karte gezogen.' : `${name} hat eine Karte gezogen.`;
-    if (ev.type === 'pass') return ev.by === 'me' ? 'Du hast gepasst.' : `${name} hat gepasst.`;
+    if (!ev || ev.type === 'deal') return s.round > 1 ? t('Neue Runde, neues Glück.') : t('Jeder hat 7 Karten. Viel Spaß!');
+    if (ev.type === 'draw') return ev.by === 'me' ? t('Du hast eine Karte gezogen.') : t`${name} hat eine Karte gezogen.`;
+    if (ev.type === 'pass') return ev.by === 'me' ? t('Du hast gepasst.') : t`${name} hat gepasst.`;
     if (ev.type === 'play') {
-      const who = ev.by === 'me' ? 'Du hast' : `${name} hat`;
-      let text = `${who} ${esc(cardLabel(ev.card))} gelegt`;
-      if (!ev.card.color) text += ` und ${COLOR_NAME[ev.color]} gewählt`;
-      if (ev.forced) text += ev.by === 'me' ? ` – ${name} zieht ${ev.forced}` : ` – du ziehst ${ev.forced}`;
-      if (['skip', 'reverse'].includes(ev.card.value)) text += ev.by === 'me' ? ` – ${name} setzt aus` : ' – du setzt aus';
-      return `${text}.`;
+      const card = esc(cardLabel(ev.card));
+      const mine = ev.by === 'me';
+      const text = [mine ? t`Du hast ${card} gelegt.` : t`${name} hat ${card} gelegt.`];
+      if (!ev.card.color) text.push(t`Gewählte Farbe: ${COLOR_NAME[ev.color]}.`);
+      if (ev.forced) text.push(mine ? t`${name} zieht ${ev.forced}.` : t`Du ziehst ${ev.forced}.`);
+      if (['skip', 'reverse'].includes(ev.card.value)) text.push(mine ? t`${name} setzt aus.` : t('Du setzt aus.'));
+      return text.join(' ');
     }
     return '';
   }
@@ -295,30 +297,30 @@ export class GamesPanel {
     const name = this.name;
     const card = s.current
       ? `<div class="q-card">
-           <span class="q-meta">${s.current.by === 'me' ? `Du fragst ${name}` : `${name} fragt dich`} · ${esc(s.current.category)}</span>
-           <p class="q-text">${esc(s.current.text)}</p>
+           <span class="q-meta">${s.current.by === 'me' ? t`Du fragst ${name}` : t`${name} fragt dich`} · ${esc(t(s.current.category))}</span>
+           <p class="q-text">${esc(s.current.custom ? s.current.text : t(s.current.text))}</p>
          </div>`
       : s.myTurn
         ? '' // Platz für die Liste
-        : `<div class="q-card empty"><p class="q-text">Gleich geht’s los</p><span>${name} stellt die erste Frage, du antwortest laut.</span></div>`;
+        : `<div class="q-card empty"><p class="q-text">${t('Gleich geht’s los')}</p><span>${t`${name} stellt die erste Frage, du antwortest laut.`}</span></div>`;
 
     const cat = s.categories.find((c) => c.key === this.questionCat) || s.categories[0];
     const actions = s.myTurn
       ? `<div class="q-actions">
-           <p>${s.current && s.current.by === 'them' ? 'Antworte laut – und dann stell du eine Frage:' : `Such eine Frage für ${name} aus:`}</p>
+           <p>${s.current && s.current.by === 'them' ? t('Antworte laut – und dann stell du eine Frage:') : t`Such eine Frage für ${name} aus:`}</p>
            <form class="q-custom" data-qcustom>
-             <input name="q" data-keep="q" maxlength="200" placeholder="Eigene Frage schreiben …" autocomplete="off">
-             <button class="btn primary small">Fragen</button>
+             <input name="q" data-keep="q" maxlength="200" placeholder="${t('Eigene Frage schreiben …')}" autocomplete="off">
+             <button class="btn primary small">${t('Frage stellen')}</button>
            </form>
-           <div class="q-cats">${s.categories.map((c) => `<button class="chip" data-qcat="${esc(c.key)}" aria-pressed="${c === cat}">${esc(c.label)}</button>`).join('')}</div>
+           <div class="q-cats">${s.categories.map((c) => `<button class="chip" data-qcat="${esc(c.key)}" aria-pressed="${c === cat}">${esc(t(c.label))}</button>`).join('')}</div>
            <div class="q-list">
-             <button class="random" data-qdraw="${esc(cat.key)}">Zufällige Frage ziehen</button>
-             ${(cat.questions || []).map((q) => `<button class="${q.asked ? 'asked' : ''}" data-qpick="${esc(q.text)}">${esc(q.text)}${q.asked ? '<small>schon gefragt</small>' : ''}</button>`).join('')}
+             <button class="random" data-qdraw="${esc(cat.key)}">${t('Zufällige Frage ziehen')}</button>
+             ${(cat.questions || []).map((q) => `<button class="${q.asked ? 'asked' : ''}" data-qpick="${esc(q.text)}">${esc(t(q.text))}${q.asked ? `<small>${t('schon gefragt')}</small>` : ''}</button>`).join('')}
            </div>
          </div>`
-      : `<p class="waiting">${s.current ? `${name} antwortet und sucht dann eine Frage für dich aus …` : `${name} sucht eine Frage für dich aus …`}</p>`;
+      : `<p class="waiting">${s.current ? t`${name} antwortet und sucht dann eine Frage für dich aus …` : t`${name} sucht eine Frage für dich aus …`}</p>`;
 
-    return `${card}${actions}<p class="game-sub">${s.count} ${s.count === 1 ? 'Frage' : 'Fragen'} gestellt</p>`;
+    return `${card}${actions}<p class="game-sub">${t`${s.count} {0|Frage|Fragen} gestellt`}</p>`;
   }
 
   totHtml() {
@@ -329,17 +331,17 @@ export class GamesPanel {
     if (s.finished) {
       return `<div class="tot-final">
           <div class="big">${pct}%</div>
-          <p>Ihr habt bei ${s.agree} von ${s.answered} Fragen gleich gewählt.</p>
+          <p>${t`Ihr habt bei ${s.agree} von ${s.answered} Fragen gleich gewählt.`}</p>
         </div>`;
     }
 
     const opt = (i) => {
       const tags = [];
-      if (s.myChoice === i) tags.push('<span>Du</span>');
+      if (s.myChoice === i) tags.push(`<span>${t('Du')}</span>`);
       if (s.revealed && s.theirChoice === i) tags.push(`<span class="them">${name}</span>`);
       return `<button class="tot-btn ${s.myChoice === i ? 'mine' : ''} ${s.revealed && s.theirChoice === i ? 'theirs' : ''}"
                 data-choose="${i}" ${s.myChoice !== null ? 'disabled' : ''}>
-                ${esc(s.pair[i])}<span class="tot-tags">${tags.join('')}</span>
+                ${esc(t(s.pair[i]))}<span class="tot-tags">${tags.join('')}</span>
               </button>`;
     };
 
@@ -347,20 +349,20 @@ export class GamesPanel {
     let statusCls = '';
     if (s.revealed) {
       const same = s.myChoice === s.theirChoice;
-      status = same ? 'Ihr seid euch einig! 💞' : 'Gegensätze ziehen sich an?';
+      status = same ? t('Ihr seid euch einig! 💞') : t('Gegensätze ziehen sich an?');
       if (same) statusCls = 'yes';
     } else if (s.myChoice !== null) {
-      status = `Warte auf ${name} …`;
+      status = t`Warte auf ${name} …`;
     } else if (s.theyChose) {
-      status = `${name} hat schon gewählt – du bist dran.`;
+      status = t`${name} hat schon gewählt – du bist dran.`;
     } else {
-      status = `Wähl heimlich. ${name} sieht deine Wahl erst, wenn ihr beide gewählt habt.`;
+      status = t`Wähl heimlich. ${name} sieht deine Wahl erst, wenn ihr beide gewählt habt.`;
     }
 
     return `
-      <div class="tot-meta"><span>Frage ${s.round} von ${s.total}</span><span><b>${pct}%</b> gleich</span></div>
-      <div class="tot-choices">${opt(0)}<span class="tot-or">oder</span>${opt(1)}</div>
+      <div class="tot-meta"><span>${t`Frage ${s.round} von ${s.total}`}</span><span><b>${pct}%</b> ${t('gleich')}</span></div>
+      <div class="tot-choices">${opt(0)}<span class="tot-or">${t('oder')}</span>${opt(1)}</div>
       <p class="tot-status ${statusCls}">${status}</p>
-      ${s.revealed ? '<button class="btn primary small" data-next>Nächste Frage</button>' : ''}`;
+      ${s.revealed ? `<button class="btn primary small" data-next>${t('Nächste Frage')}</button>` : ''}`;
   }
 }

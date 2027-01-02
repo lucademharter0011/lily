@@ -6,6 +6,7 @@
 // Sitzung, und der Eintrag bei Firebase wird gleich wieder gelöscht. Googles Code lädt
 // deshalb erst, wenn sich wirklich jemand anmeldet.
 
+import { t, locale, lang } from './i18n.js';
 import { $, toast } from './ui.js';
 import { readPhone } from './phone.js';
 import { isNativeApp, nativePlugin } from './native.js';
@@ -24,33 +25,33 @@ const CONTACT_KEY = 'lily.contact';
 const ANSWER_MS = 15000;
 
 const ERRORS = {
-  'auth/popup-blocked': 'Dein Browser hat das Google-Fenster blockiert. Erlaube Pop-ups für lily und versuch es noch einmal.',
-  'auth/network-request-failed': 'Keine Verbindung zu Google. Bist du online?',
-  'auth/invalid-phone-number': 'Diese Nummer gibt es so nicht. Prüf sie bitte noch einmal.',
-  'auth/operation-not-allowed': 'In dieses Land können wir gerade keine SMS schicken.',
-  'auth/too-many-requests': 'Zu viele Versuche. Warte bitte etwas und versuch es dann noch einmal.',
-  'auth/quota-exceeded': 'Heute können wir keine SMS mehr schicken. Versuch es bitte morgen noch einmal.',
-  'auth/billing-not-enabled': 'SMS gehen gerade nicht. Versuch es bitte später noch einmal.',
-  'auth/invalid-verification-code': 'Der Code stimmt nicht. Schau bitte noch einmal in die SMS.',
-  'lily/no-google': 'Auf diesem Handy ist kein Google-Konto angemeldet. Füge in den Android-Einstellungen eines hinzu und versuch es noch einmal.',
-  'auth/session-expired': 'Der Code ist abgelaufen. Lass dir einen neuen schicken.',
-  'lily/email': 'Diese E-Mail-Adresse stimmt nicht. Prüf sie bitte noch einmal.',
-  'lily/code': 'Der Code stimmt nicht. Schau bitte noch einmal in die E-Mail.',
-  'lily/expired': 'Der Code gilt nicht mehr. Lass dir einen neuen schicken.',
-  'lily/too-many': 'Gerade können wir keinen Code mehr schicken. Warte bitte etwas oder melde dich anders an.',
-  'lily/taken': 'Damit gibt es schon ein anderes lily-Konto. Melde dich dort an und lösche es, wenn du es nicht mehr brauchst.',
-  'auth/code-expired': 'Der Code ist abgelaufen. Lass dir einen neuen schicken.',
+  'auth/popup-blocked': t('Dein Browser hat das Google-Fenster blockiert. Erlaube Pop-ups für lily und versuch es noch einmal.'),
+  'auth/network-request-failed': t('Keine Verbindung zu Google. Bist du online?'),
+  'auth/invalid-phone-number': t('Diese Nummer gibt es so nicht. Prüf sie bitte noch einmal.'),
+  'auth/operation-not-allowed': t('In dieses Land können wir gerade keine SMS schicken.'),
+  'auth/too-many-requests': t('Zu viele Versuche. Warte bitte etwas und versuch es dann noch einmal.'),
+  'auth/quota-exceeded': t('Heute können wir keine SMS mehr schicken. Versuch es bitte morgen noch einmal.'),
+  'auth/billing-not-enabled': t('SMS gehen gerade nicht. Versuch es bitte später noch einmal.'),
+  'auth/invalid-verification-code': t('Der Code stimmt nicht. Schau bitte noch einmal in die SMS.'),
+  'lily/no-google': t('Auf diesem Handy ist kein Google-Konto angemeldet. Füge in den Android-Einstellungen eines hinzu und versuch es noch einmal.'),
+  'auth/session-expired': t('Der Code ist abgelaufen. Lass dir einen neuen schicken.'),
+  'lily/email': t('Diese E-Mail-Adresse stimmt nicht. Prüf sie bitte noch einmal.'),
+  'lily/code': t('Der Code stimmt nicht. Schau bitte noch einmal in die E-Mail.'),
+  'lily/expired': t('Der Code gilt nicht mehr. Lass dir einen neuen schicken.'),
+  'lily/too-many': t('Gerade können wir keinen Code mehr schicken. Warte bitte etwas oder melde dich anders an.'),
+  'lily/taken': t('Damit gibt es schon ein anderes lily-Konto. Melde dich dort an und lösche es, wenn du es nicht mehr brauchst.'),
+  'auth/code-expired': t('Der Code ist abgelaufen. Lass dir einen neuen schicken.'),
 };
 const CLOSED = ['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled', 'auth/web-context-canceled', 'auth/web-context-cancelled'];
 
-const IDENTITIES = { google: 'Google', apple: 'Apple', email: 'E-Mail' };
+const IDENTITIES = { google: 'Google', apple: 'Apple', email: t('E-Mail') };
 
 const TEXTS = {
-  start: ['Melde dich an', 'Bist du neu, bestätigst du danach noch deine Handynummer und legst dein Profil an. Andere sehen weder deine E-Mail-Adresse noch deine Nummer.', ''],
-  identity: ['Wie willst du dich anmelden?', 'Deine Nummer allein reicht nicht mehr. Wähle aus, womit du dich künftig anmeldest. Dein Profil und deine Chats bleiben. Andere sehen deine E-Mail-Adresse nicht.', ''],
-  phone: ['Bestätige deine Nummer', 'Jetzt fehlt nur noch deine Nummer. Bei lily braucht jedes Profil eine echte Handynummer. So kommen Fakes und Gesperrte schwerer rein. Andere sehen deine Nummer nicht.', 'Nummer bestätigen'],
-  'change-phone': ['Nummer ändern', 'Gib deine neue Handynummer ein. Mit der alten kommst du danach nicht mehr in dieses Konto.', 'Nummer ändern'],
-  'change-identity': ['Anmeldung ändern', 'Wähle aus, womit du dich künftig anmelden willst. Deine bisherige Anmeldung gilt dann nicht mehr.', ''],
+  start: [t('Melde dich an'), t('Bist du neu, bestätigst du danach noch deine Handynummer und legst dein Profil an. Andere sehen weder deine E-Mail-Adresse noch deine Nummer.'), ''],
+  identity: [t('Wie willst du dich anmelden?'), t('Deine Nummer allein reicht nicht mehr. Wähle aus, womit du dich künftig anmeldest. Dein Profil und deine Chats bleiben. Andere sehen deine E-Mail-Adresse nicht.'), ''],
+  phone: [t('Bestätige deine Nummer'), t('Jetzt fehlt nur noch deine Nummer. Bei lily braucht jedes Profil eine echte Handynummer. So kommen Fakes und Gesperrte schwerer rein. Andere sehen deine Nummer nicht.'), t('Nummer bestätigen')],
+  'change-phone': [t('Nummer ändern'), t('Gib deine neue Handynummer ein. Mit der alten kommst du danach nicht mehr in dieses Konto.'), t('Nummer ändern')],
+  'change-identity': [t('Anmeldung ändern'), t('Wähle aus, womit du dich künftig anmelden willst. Deine bisherige Anmeldung gilt dann nicht mehr.'), ''],
 };
 
 // In der App erledigt das Android (SignInPlugin.java), weil Google die Anmeldung im
@@ -65,7 +66,7 @@ function loadSdk() {
       persistence: fire.inMemoryPersistence,
       popupRedirectResolver: fire.browserPopupRedirectResolver,
     });
-    auth.languageCode = 'de';
+    auth.languageCode = lang;
     return { fire, auth };
   });
   sdk.catch(() => { sdk = null; });
@@ -178,14 +179,14 @@ export function setupLogin({ send, onChange }) {
     if (!ways) return;
     const saved = contact();
     const text = (kind, known, missing) => (!ways[kind] ? missing : saved[kind]?.tag === ways[kind] ? saved[kind].text : known);
-    $('#account-phone').textContent = text('phone', 'Bestätigt', 'Noch nicht bestätigt');
+    $('#account-phone').textContent = text('phone', t('Bestätigt'), t('Noch nicht bestätigt'));
     const used = Object.keys(IDENTITIES).filter((kind) => ways[kind]);
     $('#account-email').textContent = used.map((kind) => {
       const email = text(kind, '', '');
       return email ? `${email}${kind === 'email' ? '' : ` (${IDENTITIES[kind]})`}` : IDENTITIES[kind];
-    }).join(', ') || 'Nicht verbunden';
-    $('#btn-change-phone').textContent = ways.phone ? 'Ändern' : 'Bestätigen';
-    $('#btn-change-email').textContent = used.length ? 'Ändern' : 'Verbinden';
+    }).join(', ') || t('Nicht verbunden');
+    $('#btn-change-phone').textContent = ways.phone ? t('Ändern') : t('Bestätigen');
+    $('#btn-change-email').textContent = used.length ? t('Ändern') : t('Verbinden');
     $('#btn-change-email').disabled = !ways.phone; // zuerst die Nummer
   }
 
@@ -213,7 +214,7 @@ export function setupLogin({ send, onChange }) {
     $('#login-sms-note').hidden = !byPhone;
     $('#login-title').textContent = title;
     $('#login-text').textContent = text;
-    $('#btn-login-code').textContent = button || 'Weiter';
+    $('#btn-login-code').textContent = button || t('Weiter');
     showError('');
   }
 
@@ -251,7 +252,7 @@ export function setupLogin({ send, onChange }) {
     } catch (err) {
       if (mine !== attempt || CLOSED.includes(err.code)) return;
       console.warn('[Anmeldung]', err.code || err.message);
-      showError(ERRORS[err.code] || 'Das hat nicht geklappt. Versuch es bitte gleich noch einmal.');
+      showError(ERRORS[err.code] || t('Das hat nicht geklappt. Versuch es bitte gleich noch einmal.'));
     } finally {
       if (mine === attempt) busy(false);
     }
@@ -300,9 +301,9 @@ export function setupLogin({ send, onChange }) {
     sent = { kind, confirm };
     step('code');
     const mail = kind === 'email';
-    $('#login-code-label').textContent = mail ? 'Code aus der E-Mail' : 'Code aus der SMS';
-    $('#login-code-text').textContent = mail ? `Wir haben dir eine E-Mail an ${where} geschickt. Schau auch im Spam-Ordner nach.` : `Wir haben dir eine SMS an ${where} geschickt.`;
-    $('#btn-login-back').textContent = mail ? 'Andere Adresse oder neuer Code' : 'Andere Nummer oder neuer Code';
+    $('#login-code-label').textContent = mail ? t('Code aus der E-Mail') : t('Code aus der SMS');
+    $('#login-code-text').textContent = mail ? t`Wir haben dir eine E-Mail an ${where} geschickt. Schau auch im Spam-Ordner nach.` : t`Wir haben dir eine SMS an ${where} geschickt.`;
+    $('#btn-login-back').textContent = mail ? t('Andere Adresse oder neuer Code') : t('Andere Nummer oder neuer Code');
     codeForm.reset();
     codeForm.elements.code.focus();
   }
@@ -313,7 +314,7 @@ export function setupLogin({ send, onChange }) {
     const email = field.value.trim();
     if (!email || !field.checkValidity()) return showError(ERRORS['lily/email']);
     run(async (current) => {
-      const mail = await request({ type: 'email:send', email });
+      const mail = await request({ type: 'email:send', email, lang });
       if (current()) askCode('email', email, async (code) => ({ mail, code, email }));
     });
   });
@@ -322,7 +323,7 @@ export function setupLogin({ send, onChange }) {
     e.preventDefault();
     const phone = readPhone(phoneForm.elements.phone.value);
     if (!phone) {
-      showError('Bitte gib deine Nummer mit Ländervorwahl ein, zum Beispiel +43 oder +49.');
+      showError(t('Bitte gib deine Nummer mit Ländervorwahl ein, zum Beispiel +43 oder +49.'));
       return;
     }
     run(async (current) => {
@@ -336,7 +337,7 @@ export function setupLogin({ send, onChange }) {
   codeForm.addEventListener('submit', (e) => {
     e.preventDefault();
     const code = codeForm.elements.code.value.replace(/\D/g, '');
-    if (code.length !== 6) return showError('Der Code hat 6 Ziffern.');
+    if (code.length !== 6) return showError(t('Der Code hat 6 Ziffern.'));
     run(async (current) => signedIn(sent.kind, await sent.confirm(code), current));
   });
 
@@ -345,9 +346,9 @@ export function setupLogin({ send, onChange }) {
   $('#btn-login-cancel').addEventListener('click', () => finish(false));
 
   $('#btn-logout').addEventListener('click', () => {
-    if (!send({ type: 'logout', session: session() })) return toast('Keine Verbindung. Versuch es bitte gleich noch einmal.');
+    if (!send({ type: 'logout', session: session() })) return toast(t('Keine Verbindung. Versuch es bitte gleich noch einmal.'));
     setSession(null);
-    toast('Du bist abgemeldet. Dein Profil und deine Chats bleiben auf diesem Gerät.');
+    toast(t('Du bist abgemeldet. Dein Profil und deine Chats bleiben auf diesem Gerät.'));
   });
 
   function open() {
@@ -365,7 +366,7 @@ export function setupLogin({ send, onChange }) {
     change = needPhone ? null : kind;
     phoneForm.reset();
     emailForm.reset();
-    if (await open()) toast(kind === 'phone' ? 'Deine Nummer ist gespeichert.' : 'Deine neue Anmeldung ist gespeichert.');
+    if (await open()) toast(kind === 'phone' ? t('Deine Nummer ist gespeichert.') : t('Deine neue Anmeldung ist gespeichert.'));
   }
   $('#btn-change-phone').addEventListener('click', () => edit('phone'));
   $('#btn-change-email').addEventListener('click', () => edit('identity'));

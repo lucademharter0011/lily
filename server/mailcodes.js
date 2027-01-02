@@ -18,8 +18,17 @@ const cleanEmail = (value) => {
   return email.length <= 120 && EMAIL.test(email) ? email : null;
 };
 
-const text = (code) => `<p>Hallo,</p><p>dein Code für lily:</p><p style="font-size:28px;font-weight:bold;letter-spacing:4px">${code}</p>
-<p>Er gilt 10 Minuten. Gib ihn nur in lily ein und sag ihn niemandem.</p><p>Wolltest du dich nicht anmelden? Dann lösch diese E-Mail einfach.</p>`;
+// Betreff, Anrede, Satz vor dem Code, danach, falls es jemand anderes war
+const TEXTS = {
+  de: ['Dein Code für lily', 'Hallo,', 'dein Code für lily:', 'Er gilt 10 Minuten. Gib ihn nur in lily ein und sag ihn niemandem.', 'Wolltest du dich nicht anmelden? Dann lösch diese E-Mail einfach.'],
+  en: ['Your lily code', 'Hi,', 'your code for lily:', 'It is valid for 10 minutes. Only enter it in lily and never share it with anyone.', 'Didn’t try to sign in? Then just delete this email.'],
+  es: ['Tu código de lily', 'Hola:', 'este es tu código para lily:', 'Es válido durante 10 minutos. Introdúcelo solo en lily y no se lo digas a nadie.', '¿No intentabas iniciar sesión? Entonces borra este correo.'],
+  ru: ['Твой код для lily', 'Привет!', 'Твой код для lily:', 'Он действует 10 минут. Вводи его только в lily и никому не сообщай.', 'Это был не твой запрос? Тогда просто удали это письмо.'],
+};
+const letter = (lang, code) => {
+  const [subject, hello, before, after, other] = Object.hasOwn(TEXTS, lang) ? TEXTS[lang] : TEXTS.de;
+  return { subject, html: `<p>${hello}</p><p>${before}</p><p style="font-size:28px;font-weight:bold;letter-spacing:4px">${code}</p>\n<p>${after}</p><p>${other}</p>` };
+};
 
 class MailCodes {
   constructor(mail, { now = Date.now } = {}) {
@@ -36,7 +45,7 @@ class MailCodes {
   }
 
   /** Verschickt einen Code. { id } oder { reason }. Nur wer die ID hat, kann den Code einlösen. */
-  async send(value) {
+  async send(value, lang) {
     const email = cleanEmail(value);
     if (!email) return { reason: 'email' };
     const to = hash(`lily-mail:${email}`);
@@ -46,7 +55,7 @@ class MailCodes {
     for (const [id, entry] of this.open) if (entry.until <= now) this.open.delete(id);
     const code = String(crypto.randomInt(1_000_000)).padStart(6, '0');
     // Der Code steht nicht im Betreff, sonst zeigt ihn der Sperrbildschirm.
-    await this.mail.send({ to: email, subject: 'Dein Code für lily', html: text(code) });
+    await this.mail.send({ to: email, ...letter(lang, code) });
     const id = crypto.randomBytes(32).toString('base64url');
     this.open.set(id, { email, code, tries: 0, until: this.now() + LIFE_MS });
     return { id };

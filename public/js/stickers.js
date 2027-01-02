@@ -1,6 +1,8 @@
 // Eigene Sticker: eine kleine Lilie mit vielen Gesichtern, komplett aus SVG gezeichnet.
 // Neue Sticker entstehen aus den Bausteinen EYES, MOUTHS und EXTRAS.
 
+import { t } from './i18n.js';
+
 const INK = 'stroke="#3a1230" stroke-width="3" fill="none" stroke-linecap="round"';
 const HEART = 'M0 6C-9-1-7-9-2-9 0-9 0-7 0-6 0-7 0-9 2-9 7-9 9-1 0 6z';
 const heart = (x, y, s, color = '#ff2f6d') => `<path transform="translate(${x} ${y}) scale(${s})" d="${HEART}" fill="${color}"/>`;
@@ -34,22 +36,22 @@ const sleep = '<g fill="#fff" stroke="#3a1230" stroke-width="1.5" paint-order="s
 
 // id: { e: Augen, m: Mund, x: Zusatz, c: Blütenfarbe, a: Bewegung, name, words }
 const STICKERS = {
-  hallo: { e: 'happy', m: 'laugh', x: text('Hi!'), a: 'wave', name: 'Hi!', words: 'hallo hey winken' },
-  verliebt: { e: 'hearts', m: 'laugh', x: heart(100, 28, 1.3) + heart(18, 34, 1), a: 'beat', name: 'Verliebt', words: 'liebe herz' },
-  kuss: { e: 'wink', m: 'kiss', x: heart(92, 66, 1.3), a: 'pop', name: 'Kuss', words: 'küssen bussi liebe' },
-  lachen: { e: 'squeeze', m: 'laugh', x: tear(36, 56) + tear(84, 56), a: 'shake', name: 'Lachen', words: 'haha lustig' },
-  zwinkern: { e: 'wink', m: 'smirk', x: '', a: 'wave', name: 'Zwinkern', words: 'flirten' },
-  suess: { e: 'big', m: 'smile', x: text('Süß!'), a: 'pop', name: 'Süß!', words: 'süß niedlich' },
-  date: { e: 'big', m: 'laugh', x: text('Date?'), c: '#b48cff', a: 'jump', name: 'Date?', words: 'treffen kaffee ausgehen' },
-  ja: { e: 'happy', m: 'laugh', x: text('Ja!'), c: '#5fd6a8', a: 'jump', name: 'Ja!', words: 'okay super daumen' },
-  nein: { e: 'closed', m: 'flat', x: text('Nope'), c: '#8f86a3', a: 'shake', name: 'Nope', words: 'nein nö' },
-  wow: { e: 'big', m: 'wow', x: '', c: '#ffc44d', a: 'pop', name: 'Wow', words: 'staunen überrascht' },
-  danke: { e: 'closed', m: 'smile', x: text('Danke'), a: 'beat', name: 'Danke', words: 'dank lieb' },
-  vermisse: { e: 'big', m: 'sad', x: text('Miss you'), c: '#7fb8ff', a: 'sink', name: 'Miss you', words: 'vermissen sehnsucht' },
-  traurig: { e: 'closed', m: 'sad', x: tear(46, 62) + tear(74, 62), c: '#7fb8ff', a: 'sink', name: 'Traurig', words: 'weinen' },
-  sauer: { e: 'angry', m: 'sad', x: '', c: '#ff5a5a', a: 'shake', name: 'Sauer', words: 'wütend böse' },
-  gutenacht: { e: 'closed', m: 'wow', x: sleep, c: '#8d7bff', a: 'sink', name: 'Gute Nacht', words: 'schlafen müde' },
-  morgen: { e: 'happy', m: 'smile', x: text('Morgen!'), c: '#ffc44d', a: 'wave', name: 'Guten Morgen', words: 'guten morgen aufstehen' },
+  hallo: { e: 'happy', m: 'laugh', x: text('Hi!'), a: 'wave', name: 'Hi!', words: t('hallo hey winken') },
+  verliebt: { e: 'hearts', m: 'laugh', x: heart(100, 28, 1.3) + heart(18, 34, 1), a: 'beat', name: t('Verliebt'), words: t('liebe herz') },
+  kuss: { e: 'wink', m: 'kiss', x: heart(92, 66, 1.3), a: 'pop', name: t('Kuss'), words: t('küssen bussi liebe') },
+  lachen: { e: 'squeeze', m: 'laugh', x: tear(36, 56) + tear(84, 56), a: 'shake', name: t('Lachen'), words: t('haha lustig') },
+  zwinkern: { e: 'wink', m: 'smirk', x: '', a: 'wave', name: t('Zwinkern'), words: t('flirten') },
+  suess: { e: 'big', m: 'smile', x: text(t('Süß!')), a: 'pop', name: t('Süß!'), words: t('süß niedlich') },
+  date: { e: 'big', m: 'laugh', x: text('Date?'), c: '#b48cff', a: 'jump', name: 'Date?', words: t('treffen kaffee ausgehen') },
+  ja: { e: 'happy', m: 'laugh', x: text(t('Ja!')), c: '#5fd6a8', a: 'jump', name: t('Ja!'), words: t('okay super daumen') },
+  nein: { e: 'closed', m: 'flat', x: text('Nope'), c: '#8f86a3', a: 'shake', name: 'Nope', words: t('nein nö') },
+  wow: { e: 'big', m: 'wow', x: '', c: '#ffc44d', a: 'pop', name: 'Wow', words: t('staunen überrascht') },
+  danke: { e: 'closed', m: 'smile', x: text(t('Danke')), a: 'beat', name: t('Danke'), words: t('dank lieb') },
+  vermisse: { e: 'big', m: 'sad', x: text('Miss you'), c: '#7fb8ff', a: 'sink', name: 'Miss you', words: t('vermissen sehnsucht') },
+  traurig: { e: 'closed', m: 'sad', x: tear(46, 62) + tear(74, 62), c: '#7fb8ff', a: 'sink', name: t('Traurig'), words: t('weinen') },
+  sauer: { e: 'angry', m: 'sad', x: '', c: '#ff5a5a', a: 'shake', name: t('Sauer'), words: t('wütend böse') },
+  gutenacht: { e: 'closed', m: 'wow', x: sleep, c: '#8d7bff', a: 'sink', name: t('Gute Nacht'), words: t('schlafen müde') },
+  morgen: { e: 'happy', m: 'smile', x: text(t('Morgen!')), c: '#ffc44d', a: 'wave', name: t('Guten Morgen'), words: t('guten morgen aufstehen') },
 };
 
 const petals = (attrs) => [0, 60, 120, 180, 240, 300]
@@ -66,8 +68,8 @@ function draw({ e, m, x, c = '#ff8dbb' }) {
 export function stickerHtml(id) {
   const s = Object.hasOwn(STICKERS, id) ? STICKERS[id] : null;
   return s
-    ? `<span class="gif sticker anim ${s.a}" role="img" aria-label="Sticker: ${s.name}"><span>${draw(s)}</span></span>`
-    : '<span>Sticker</span>'; // aus einer neueren Fassung
+    ? `<span class="gif sticker anim ${s.a}" role="img" aria-label="${t`Sticker: ${s.name}`}"><span>${draw(s)}</span></span>`
+    : `<span>${t('Sticker')}</span>`; // aus einer neueren Fassung
 }
 
 export function findStickers(words) {

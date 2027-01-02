@@ -1,5 +1,6 @@
 // Gratis-Swipes und Abo: Stand anzeigen, bezahlen und verwalten (auf den Seiten von Stripe).
 
+import { t, locale } from './i18n.js';
 import { $, toast } from './ui.js';
 import { isNativeApp } from './native.js';
 
@@ -14,7 +15,7 @@ export function setupPlan({ send }) {
   let timer = null;
   if (bought) history.replaceState(null, '', location.pathname);
 
-  const date = (ms) => new Date(ms).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' });
+  const date = (ms) => new Date(ms).toLocaleDateString(locale, { day: 'numeric', month: 'long' });
 
   function show() {
     $('#swipes-left').hidden = !plan || plan.plus;
@@ -25,15 +26,15 @@ export function setupPlan({ send }) {
     $('#plan-offer').hidden = isNativeApp;
     if (!plan) return;
     $('#swipes-left').textContent = plan.left
-      ? `Noch ${plan.left} von ${plan.free} Gratis-Swipes heute`
-      : 'Deine Gratis-Swipes sind für heute aufgebraucht';
-    $('#plan-title').textContent = plan.plus ? 'Dein Abo läuft' : 'Unbegrenzt swipen';
+      ? t`Noch ${plan.left} von ${plan.free} Gratis-Swipes heute`
+      : t('Deine Gratis-Swipes sind für heute aufgebraucht');
+    $('#plan-title').textContent = plan.plus ? t('Dein Abo läuft') : t('Unbegrenzt swipen');
     $('#plan-text').textContent = !plan.plus
-      ? `Gratis lernst du jeden Tag bis zu ${plan.free} neue Leute kennen, heute noch ${plan.left}.${isNativeApp ? '' : ' Mit Abo gibt es kein Limit.'}`
+      ? t`Gratis lernst du jeden Tag bis zu ${plan.free} neue Leute kennen, heute noch ${plan.left}.${isNativeApp ? '' : t(' Mit Abo gibt es kein Limit.')}`
       : plan.ends
-        ? `Du hast gekündigt. Bis ${date(plan.until)} swipst du noch ohne Limit.`
-        : `Du swipst ohne Limit. Am ${date(plan.until)} verlängert es sich um einen Monat.`;
-    $('#btn-plan').textContent = plan.plus ? 'Abo verwalten oder kündigen' : 'Abo ansehen';
+        ? t`Du hast gekündigt. Bis ${date(plan.until)} swipst du noch ohne Limit.`
+        : t`Du swipst ohne Limit. Am ${date(plan.until)} verlängert es sich um einen Monat.`;
+    $('#btn-plan').textContent = plan.plus ? t('Abo verwalten oder kündigen') : t('Abo ansehen');
   }
 
   function busy(on) {
@@ -44,20 +45,20 @@ export function setupPlan({ send }) {
 
   function failed() {
     busy(false);
-    toast('Die Bezahlseite ist gerade nicht erreichbar. Versuch es bitte gleich noch einmal.', 5000);
+    toast(t('Die Bezahlseite ist gerade nicht erreichbar. Versuch es bitte gleich noch einmal.'), 5000);
   }
 
   function open(limit = false) {
-    $('#plan-dialog-title').textContent = limit ? 'Für heute aufgebraucht' : 'Unbegrenzt swipen';
+    $('#plan-dialog-title').textContent = limit ? t('Für heute aufgebraucht') : t('Unbegrenzt swipen');
     $('#plan-dialog-text').textContent = limit
-      ? `Du hast heute ${plan.free} neue Leute kennengelernt. Ab Mitternacht geht es gratis weiter. Deine Chats kannst du immer nutzen.`
-      : `Gratis lernst du jeden Tag bis zu ${plan.free} neue Leute kennen.`;
-    $('#btn-plan-close').textContent = limit ? 'Bis morgen warten' : 'Abbrechen';
+      ? t`Du hast heute ${plan.free} neue Leute kennengelernt. Ab Mitternacht geht es gratis weiter. Deine Chats kannst du immer nutzen.`
+      : t`Gratis lernst du jeden Tag bis zu ${plan.free} neue Leute kennen.`;
+    $('#btn-plan-close').textContent = limit ? t('Bis morgen warten') : t('Abbrechen');
     box.hidden = false;
   }
 
   function request(type) {
-    if (!send({ type })) return toast('Keine Verbindung. Versuch es bitte gleich noch einmal.');
+    if (!send({ type })) return toast(t('Keine Verbindung. Versuch es bitte gleich noch einmal.'));
     return busy(true);
   }
 
@@ -71,8 +72,8 @@ export function setupPlan({ send }) {
     update({ type, ...now }) {
       plan = now;
       if (plan.plus) box.hidden = true;
-      if (bought && plan.plus) toast('Danke! Du swipst jetzt ohne Limit.', 5000);
-      else if (bought) toast('Danke! Dein Abo wird gerade freigeschaltet.', 5000);
+      if (bought && plan.plus) toast(t('Danke! Du swipst jetzt ohne Limit.'), 5000);
+      else if (bought) toast(t('Danke! Dein Abo wird gerade freigeschaltet.'), 5000);
       if (plan.plus) bought = false;
       show();
     },

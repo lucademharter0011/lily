@@ -150,7 +150,7 @@ class Lobby {
       case 'login': return this.signIn(client, msg);
       case 'login:phone': return this.linkPhone(client, msg);
       case 'account:change': return this.changeWay(client, msg);
-      case 'email:send': return this.sendEmailCode(client, msg.email);
+      case 'email:send': return this.sendEmailCode(client, msg);
       case 'logout': return this.signOut(client, msg.session);
       case 'account:delete': return this.deleteAccount(client);
       case 'plan:buy': return this.planPage(client, 'buy');
@@ -200,11 +200,11 @@ class Lobby {
     return this.login.tokens.verify(token);
   }
 
-  async sendEmailCode(client, email) {
+  async sendEmailCode(client, { email, lang }) {
     if (!this.login?.codes || client.mails >= MAX_MAILS) return void client.send({ type: 'login:failed', reason: 'too-many' });
     client.mails++;
     try {
-      const { id, reason } = await this.login.codes.send(email);
+      const { id, reason } = await this.login.codes.send(email, lang);
       client.send(id ? { type: 'email:sent', mail: id } : { type: 'login:failed', reason });
     } catch (err) {
       console.error('[Code per E-Mail]', err.message);

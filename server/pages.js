@@ -21,16 +21,31 @@ const PAGES = {
 const ABO_PAGES = { agb: 'AGB', widerruf: 'Widerrufsbelehrung' };
 // Diese Beschriftungen schreibt das Gesetz vor (§ 356a und § 312k BGB).
 const ABO_LINKS = { ...ABO_PAGES, widerrufen: 'Vertrag widerrufen', kuendigen: 'Verträge hier kündigen' };
+// Übersetzt sind nur diese vier. Alles zum Abo bleibt deutsch, weil der Vertrag auf Deutsch ist.
+const LANGUAGES = { de: 'Deutsch', en: 'English', es: 'Español', ru: 'Русский' };
+const TITLES = {
+  de: PAGES,
+  en: { datenschutz: 'Privacy', regeln: 'Rules', kinderschutz: 'Child safety', impressum: 'Legal notice' },
+  es: { datenschutz: 'Privacidad', regeln: 'Normas', kinderschutz: 'Protección de menores', impressum: 'Aviso legal' },
+  ru: { datenschutz: 'Конфиденциальность', regeln: 'Правила', kinderschutz: 'Защита детей', impressum: 'Выходные данные' },
+};
+const MISSING = { de: 'noch nicht eingetragen', en: 'not filled in yet', es: 'aún sin rellenar', ru: 'пока не указано' };
 const MIN_PASSWORD = 12;
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
 const lines = (value) => esc(value).replace(/\r?\n|\|/g, '<br>');
 
-function layout(title, body, { nav = true, abo = false } = {}) {
-  const links = Object.entries({ ...PAGES, ...(abo && ABO_LINKS) }).map(([slug, name]) => `<a href="/${slug}">${name}</a>`).join('');
+function layout(title, body, { nav = true, abo = false, lang = 'de', slug = '' } = {}) {
+  const suffix = lang === 'de' ? '' : `?lang=${lang}`;
+  const links = [
+    ...Object.entries(TITLES[lang]).map(([page, name]) => `<a href="/${page}${suffix}">${name}</a>`),
+    ...Object.entries(abo ? ABO_LINKS : {}).map(([page, name]) => `<a href="/${page}">${name}</a>`),
+  ].join('');
+  const languages = slug ? `<nav class="languages">${Object.entries(LANGUAGES).map(([id, name]) => (
+    id === lang ? `<b>${name}</b>` : `<a href="/${slug}?lang=${id}" lang="${id}">${name}</a>`)).join('')}</nav>` : '';
   return `<!DOCTYPE html>
-<html lang="de">
+<html lang="${lang}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -40,6 +55,7 @@ function layout(title, body, { nav = true, abo = false } = {}) {
 <body>
   <main>
     <a class="logo" href="/">lily</a>
+    ${languages}
     ${body}
   </main>
   ${nav ? `<footer>${links}</footer>` : ''}
@@ -47,8 +63,8 @@ function layout(title, body, { nav = true, abo = false } = {}) {
 </html>`;
 }
 
-function legalText(slug, env, { billing = false, apple = false, mail = false } = {}) {
-  const missing = '<mark>noch nicht eingetragen</mark>';
+function legalText(slug, env, { billing = false, apple = false, mail = false, lang = 'de' } = {}) {
+  const missing = `<mark>${MISSING[lang]}</mark>`;
   const email = (env.CONTACT_EMAIL || '').trim();
   const values = {
     NAME: env.OPERATOR_NAME ? esc(env.OPERATOR_NAME) : missing,
@@ -56,7 +72,7 @@ function legalText(slug, env, { billing = false, apple = false, mail = false } =
     TELEFON: env.OPERATOR_PHONE ? `<br>Telefon: ${esc(env.OPERATOR_PHONE)}` : '',
     EMAIL: email ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : missing,
   };
-  return fs.readFileSync(path.join(__dirname, 'pages', `${slug}.html`), 'utf8')
+  return fs.readFileSync(path.join(__dirname, 'pages', lang === 'de' ? '' : lang, `${slug}.html`), 'utf8')
     .replace(/<!--abo-->([\s\S]*?)<!--\/abo-->/g, billing ? '$1' : '') // nur, wenn es das Abo gibt
     .replace(/<!--apple-->([\s\S]*?)<!--\/apple-->/g, apple ? '$1' : '') // nur, wenn man sich so anmelden kann
     .replace(/<!--mail-->([\s\S]*?)<!--\/mail-->/g, mail ? '$1' : '')
@@ -66,9 +82,18 @@ function legalText(slug, env, { billing = false, apple = false, mail = false } =
 
 function legalPages(env, { billing = false, apple = false, mail = false } = {}) {
   const router = express.Router();
-  for (const [slug, title] of Object.entries({ ...PAGES, ...(billing && ABO_PAGES) })) {
-    const html = legalText(slug, env, { billing, apple, mail });
-    router.get(`/${slug}`, (req, res) => res.send(layout(title, html, { abo: billing })));
+  const options = { billing, apple, mail };
+  for (const slug of Object.keys(PAGES)) {
+    const pages = Object.fromEntries(Object.keys(LANGUAGES).map((lang) => (
+      [lang, layout(TITLES[lang][slug], legalText(slug, env, { ...options, lang }), { abo: billing, lang, slug })])));
+    router.get(`/${slug}`, (req, res) => {
+      const lang = Object.hasOwn(LANGUAGES, req.query.lang) ? req.query.lang : req.acceptsLanguages(Object.keys(LANGUAGES)) || 'de';
+      res.vary('Accept-Language').send(pages[lang]);
+    });
+  }
+  for (const [slug, title] of Object.entries(billing ? ABO_PAGES : {})) {
+    const html = layout(title, legalText(slug, env, options), { abo: true });
+    router.get(`/${slug}`, (req, res) => res.send(html));
   }
   return router;
 }
