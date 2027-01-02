@@ -12,6 +12,7 @@ const { FirebaseTokens } = require('../server/tokens');
 const { openAccounts } = require('../server/accounts');
 const { createServer } = require('../server');
 const { MailCodes } = require('../server/mailcodes');
+const { openReview } = require('../server/review');
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = 1_800_000_000_000;
@@ -475,4 +476,64 @@ test('Google darf nur auf die Seite, wenn die Anmeldung eingeschaltet ist', asyn
   assert.match(on, /script-src 'self' https:\/\/www\.gstatic\.com/);
   assert.match(on, /frame-src https:\/\/lily-test\.firebaseapp\.com/);
   assert.doesNotMatch(on, /script-src[^;]*unsafe/);
+});
+
+test('Zugang für Prüfer: nur mit Passwort von Render, lang genug und nicht endlos zu raten', () => {
+  assert.equal(openReview({}), null);
+  assert.equal(openReview({ REVIEW_PASSWORD_1: 'zu-kurz' }), null);
+  const clock = { now: NOW };
+  const review = openReview({ REVIEW_PASSWORD_1: 'erstes-passwort' }, { now: () => clock.now });
+  assert.equal(review.check(' Reviewer1 ', 'erstes-passwort ').id, 'pruefer:reviewer1');
+  for (const [name, password] of [['reviewer1', 'falsch'], ['reviewer1', ''], ['reviewer2', ''], ['reviewer2', 'erstes-passwort'], ['constructor', 'x'], [null, null], [{}, {}]]) {
+    assert.deepEqual(review.check(name, password), { reason: 'review' });
+  }
+  for (let i = 0; i < 100; i++) review.check('reviewer1', `falsch${i}`);
+  assert.deepEqual(review.check('reviewer1', 'erstes-passwort'), { reason: 'wait' });
+  clock.now += 11 * 60 * 1000;
+  assert.ok(review.check('reviewer1', 'erstes-passwort').id);
+});
+
+test('Prüfer kommen ohne Google und SMS hinein, aber nur über die Anmeldung', async (t) => {
+  const accounts = openAccounts(null);
+  t.after(() => accounts.close());
+  const review = openReview({ REVIEW_PASSWORD_1: 'erstes-passwort', REVIEW_PASSWORD_2: 'zweites-passwort' });
+  const lobby = new Lobby({ login: { accounts, tokens: makeTokens(), review } });
+  const join = (n) => {
+    const got = [];
+    const client = lobby.connect({ readyState: 1, OPEN: 1, send: (raw) => got.push(JSON.parse(raw)), close() {} });
+    client.device = dev(n);
+    return { client, last: (type) => got.filter((m) => m.type === type).at(-1) };
+  };
+  const [a, b] = [join(1), join(2)];
+  assert.equal(a.last('hello').ways.review, true);
+  await lobby.signIn(a.client, { review: 'reviewer1', password: 'falsch' });
+  assert.equal(a.last('login:failed').reason, 'review');
+  assert.equal(a.client.account, null);
+  await lobby.signIn(a.client, { review: 'reviewer1', password: 'erstes-passwort' });
+  await lobby.signIn(b.client, { review: 'reviewer2', password: 'zweites-passwort' });
+  assert.equal(a.last('session').phone, true);
+  assert.ok(a.last('ways').phone && a.last('ways').email);
+  assert.notEqual(a.client.account, b.client.account);
+
+  // Ein anderes Konto lässt sich damit weder bestätigen noch übernehmen.
+  const c = join(3);
+  await lobby.signIn(c.client, { token: 'quatsch', review: undefined });
+  assert.equal(c.client.account, null);
+  const before = a.client.account;
+  await lobby.changeWay(a.client, { review: 'reviewer2', password: 'zweites-passwort' });
+  assert.equal(a.last('account:changed'), undefined);
+  assert.equal(a.client.account, before);
+
+  // Löscht ein Prüfer sein Konto, kommt er trotzdem wieder hinein.
+  accounts.remove(before);
+  const d = join(4);
+  await lobby.signIn(d.client, { review: 'reviewer1', password: 'erstes-passwort' });
+  assert.equal(d.last('session').phone, true);
+
+  // Ohne Passwörter gibt es den Zugang nicht.
+  lobby.login.review = null;
+  const e = join(5);
+  assert.equal('review' in e.last('hello').ways, false);
+  await lobby.signIn(e.client, { review: 'reviewer1', password: 'erstes-passwort' });
+  assert.equal(e.client.account, null);
 });

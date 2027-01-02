@@ -35,6 +35,12 @@ services:
       # „Mit Apple anmelden“: erst auf 1 setzen, wenn Apple eingerichtet ist (README.md, „Anmeldung“).
       - key: APPLE_LOGIN
         sync: false
+      # Zugänge „reviewer1“ und „reviewer2“ für die Prüfer von Google Play, je mindestens 12 Zeichen.
+      # Leer = aus. Nach der Prüfung eingetragen lassen, Google prüft jedes Update.
+      - key: REVIEW_PASSWORD_1
+        sync: false
+      - key: REVIEW_PASSWORD_2
+        sync: false
       # Codes zum Anmelden und E-Mails zum Abo über https://www.brevo.com. Absender ist CONTACT_EMAIL.
       - key: BREVO_API_KEY
         sync: false

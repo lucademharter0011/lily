@@ -26,7 +26,7 @@ SO FUNKTIONIERT ES
 • Melde dich an und bestätige deine Handynummer. Andere sehen sie nie.
 • Vorname, Alter, Standort und wen du kennenlernen möchtest eingeben.
 • lily verbindet dich mit einer passenden Person. Ihr redet sofort los.
-• Gefällt dir jemand, wisch nach rechts. Die andere Person erfährt davon nichts, außer sie wischt auch nach rechts.
+• Gefällt dir jemand, wisch nach rechts. Die andere Person sieht dein Herz. Wischt sie auch nach rechts, habt ihr ein Match.
 • Passt es nicht, wisch nach links und lern jemand Neues kennen.
 
 NIE MEHR PEINLICHE STILLE
@@ -76,7 +76,7 @@ HOW IT WORKS
 • Sign in and confirm your mobile number. Others never see it.
 • Enter your first name, age, location and who you want to meet.
 • lily connects you with someone who matches. You start talking right away.
-• Like someone? Swipe right. The other person only finds out if they swipe right too.
+• Like someone? Swipe right. The other person sees your heart. If they swipe right too, it’s a match.
 • Not a match? Swipe left and meet someone new.
 
 NO MORE AWKWARD SILENCE
@@ -126,7 +126,7 @@ ASÍ FUNCIONA
 • Inicia sesión y confirma tu móvil. Los demás nunca lo ven.
 • Indica tu nombre, edad, ubicación y a quién quieres conocer.
 • lily te conecta con alguien que encaja. Empezáis a hablar al momento.
-• ¿Te gusta alguien? Desliza a la derecha. La otra persona solo se entera si también desliza a la derecha.
+• ¿Te gusta alguien? Desliza a la derecha. La otra persona ve tu corazón. Si también desliza a la derecha, es un match.
 • ¿No encajáis? Desliza a la izquierda y conoce a alguien nuevo.
 
 SE ACABARON LOS SILENCIOS INCÓMODOS
@@ -176,7 +176,7 @@ Vollständige Beschreibung:
 • Войди и подтверди номер телефона. Другие его никогда не видят.
 • Укажи имя, возраст, местоположение и с кем хочешь познакомиться.
 • lily соединяет тебя с подходящим человеком. Вы сразу начинаете разговор.
-• Кто-то понравился? Сделай свайп вправо. Собеседник узнает об этом, только если тоже сделает свайп вправо.
+• Кто-то понравился? Сделай свайп вправо. Собеседник увидит твоё сердце. Если он тоже сделает свайп вправо, это мэтч.
 • Не подходит? Сделай свайп влево и познакомься с кем-то ещё.
 
 БОЛЬШЕ НИКАКИХ НЕЛОВКИХ ПАУЗ
@@ -207,4 +207,4 @@ lily только для взрослых от 18 лет.
 | --- | --- |
 | App-Symbol | `bilder/icon-512.png` |
 | Vorstellungsgrafik | `bilder/vorschaubild-1024x500.png` |
-| Screenshots für Smartphones | `bilder/handy-1.png` bis `handy-6.png` |
+| Screenshots für Smartphones | `bilder/handy-1.png` bis `handy-5.png` (Bild 6 ist veraltet: „Kein Konto nötig“ stimmt nicht mehr) |

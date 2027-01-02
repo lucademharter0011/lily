@@ -472,6 +472,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7.5l8 6 8-6"/></svg>
           <span>Mit E-Mail anmelden</span>
         </button>
+        <button type="button" class="link-btn" id="btn-login-review" hidden>Zugang für App-Prüfer</button>
         <form class="login-step" id="login-phone" novalidate>
           <label class="field"><span>Handynummer mit Ländervorwahl</span>
             <input type="tel" name="phone" maxlength="30" placeholder="+43 660 1234567" autocomplete="tel" aria-describedby="login-error"></label>
@@ -485,6 +486,15 @@
           <input type="email" name="email" maxlength="120" placeholder="du@beispiel.de" autocomplete="email" autocapitalize="off" spellcheck="false" aria-describedby="login-error"></label>
         <button class="btn primary block" type="submit">Code per E-Mail schicken</button>
         <button class="btn ghost block" type="button" id="btn-login-other">Anders anmelden</button>
+      </form>
+      <form class="login-step" id="login-review" novalidate hidden>
+        <p>Nur für die Prüfer der App-Stores.</p>
+        <label class="field"><span>Benutzername</span>
+          <input name="name" maxlength="40" autocomplete="username" autocapitalize="off" spellcheck="false" aria-describedby="login-error"></label>
+        <label class="field"><span>Passwort</span>
+          <input type="password" name="password" maxlength="200" autocomplete="current-password" aria-describedby="login-error"></label>
+        <button class="btn primary block" type="submit">Anmelden</button>
+        <button class="btn ghost block" type="button" id="btn-review-other">Anders anmelden</button>
       </form>
       <form class="login-step" id="login-code" novalidate hidden>
         <p id="login-code-text"></p>

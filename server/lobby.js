@@ -93,7 +93,7 @@ class Lobby {
     this.rooms = new Map();
     this.contacts = new Contacts({ mailbox }); // gespeicherte Chats nach einem Match
     this.moderation = moderation;
-    this.login = login; // { accounts, tokens, apple, codes } – ohne geht es ohne Anmeldung (zu Hause, Tests)
+    this.login = login; // { accounts, tokens, apple, codes, review } – ohne geht es ohne Anmeldung (zu Hause, Tests)
     this.billing = billing; // zählt Swipes und verkauft das Abo, null = alles gratis
     if (billing) billing.onChange = (account) => this.sendPlan(account);
     this.giphyKey = giphyKey; // GIPHY verlangt, dass die Geräte selbst dort suchen
@@ -127,7 +127,7 @@ class Lobby {
       },
     };
     this.clients.set(client.id, client);
-    client.send({ type: 'hello', online: this.onlineCount(), ...(this.giphyKey && { giphy: this.giphyKey }), ...(this.login && { login: true, ways: { google: true, apple: Boolean(this.login.apple), email: Boolean(this.login.codes) } }), ...(this.billing && { abo: true }) });
+    client.send({ type: 'hello', online: this.onlineCount(), ...(this.giphyKey && { giphy: this.giphyKey }), ...(this.login && { login: true, ways: { google: true, apple: Boolean(this.login.apple), email: Boolean(this.login.codes), ...(this.login.review && { review: true }) } }), ...(this.billing && { abo: true }) });
     return client;
   }
 
@@ -216,10 +216,12 @@ class Lobby {
     if (!this.login || client.logins >= MAX_LOGINS) return void client.send({ type: 'login:failed' });
     client.logins++;
     try {
-      const who = await this.prove(msg);
+      // Prüfer von Google Play haben feste Zugänge, die nur hier gelten (review.js).
+      const who = msg.review === undefined ? await this.prove(msg) : this.login.review?.check(msg.review, msg.password);
       if (!this.clients.has(client.id)) return; // inzwischen getrennt
       if (!who?.provider) return void client.send({ type: 'login:failed', reason: who?.reason });
-      const { account, session } = this.login.accounts.login(who, client.device);
+      const { account: first, session } = this.login.accounts.login(who, client.device);
+      const account = who.phone ? this.login.accounts.linkPhone(first, who.phone) : first;
       client.account = account;
       client.send({ type: 'session', session, phone: this.login.accounts.hasPhone(account) });
       this.sendWays(account);

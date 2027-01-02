@@ -159,6 +159,7 @@ Ort: `LILY_KEYS`). Er liegt absichtlich nicht im Projekt. **Unbedingt sichern.**
 | `FIREBASE_PROJECT_ID` | –                       | Schaltet die Anmeldung ein: erst Google, Apple oder E-Mail, danach eine per SMS bestätigte Handynummer. Beides braucht jedes Konto, dafür muss Firebase im Tarif Blaze laufen (braucht Node 22.13 oder neuer). Ohne geht lily ohne Anmeldung, praktisch zu Hause |
 | `BREVO_API_KEY`    | –                          | Verschickt E-Mails über [Brevo](https://www.brevo.com). Zusammen mit `CONTACT_EMAIL` erscheint „Mit E-Mail anmelden“, siehe „Anmeldung“ |
 | `APPLE_LOGIN`      | aus                        | `1` zeigt „Mit Apple anmelden“. Erst eintragen, wenn Apple eingerichtet ist, siehe „Anmeldung“ |
+| `REVIEW_PASSWORD_1`, `REVIEW_PASSWORD_2` | – | Passwörter für die Prüfer von Google Play, je mindestens 12 Zeichen, siehe „Anmeldung“ |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID` | – | Swipe-Limit (20 neue Leute am Tag) und Abo, siehe „Abo mit Stripe“. Fehlt eines davon, `BREVO_API_KEY` oder die Anmeldung, ist alles gratis |
 | `SKIP_COOLDOWN_MS` | `600000` (10 Min.)         | Wie lange man jemanden nach „weiter“ nicht wieder trifft |
 | `LILY_SERVER`      | dieser PC, Port 3000       | Nur beim Bauen der Android-App: Server-Adresse, die in die App kommt |
@@ -183,6 +184,10 @@ Google ist mit `FIREBASE_PROJECT_ID` an. Die anderen beiden erscheinen erst, wen
   Services-ID mit „Sign in with Apple“ anlegen, als Rückkehradresse
   `https://<firebase-projekt>.firebaseapp.com/__/auth/handler` und einen Schlüssel dazu. Alles in
   Firebase unter Authentication → Anmeldemethode → Apple eintragen, danach `APPLE_LOGIN=1` bei Render.
+- **Prüfer von Google Play:** legen keine Konten an und bekommen keine SMS. Für sie gibt es die
+  Benutzernamen `reviewer1` und `reviewer2` (`server/review.js`). Sie gelten nur, solange
+  `REVIEW_PASSWORD_1` und `REVIEW_PASSWORD_2` eingetragen sind. Dann steht im Anmeldefenster
+  „Zugang für App-Prüfer“.
 
 ## Abo mit Stripe
 

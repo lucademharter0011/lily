@@ -13,6 +13,7 @@ const { contractForms } = require('./contract');
 const { openMail } = require('./mail');
 const { FirebaseTokens } = require('./tokens');
 const { MailCodes } = require('./mailcodes');
+const { openReview } = require('./review');
 const { openBilling } = require('./billing');
 const { legalPages, moderationPage } = require('./pages');
 
@@ -77,6 +78,7 @@ function createServer({ ice = new IceServers(), skipCooldownMs, env = {}, tokens
     tokens: tokens || new FirebaseTokens(projectId),
     apple: (env.APPLE_LOGIN || '').trim() === '1',
     codes: mail && new MailCodes(mail),
+    review: openReview(env),
   } : null;
   const billing = openBilling(env, login, { mail, ...stripe });
   const headers = securityHeaders(login && googleHosts(projectId));

@@ -39,6 +39,8 @@ const ERRORS = {
   'lily/code': t('Der Code stimmt nicht. Schau bitte noch einmal in die E-Mail.'),
   'lily/expired': t('Der Code gilt nicht mehr. Lass dir einen neuen schicken.'),
   'lily/too-many': t('Gerade können wir keinen Code mehr schicken. Warte bitte etwas oder melde dich anders an.'),
+  'lily/review': t('Benutzername oder Passwort stimmt nicht.'),
+  'lily/wait': t('Zu viele Versuche. Warte bitte etwas und versuch es dann noch einmal.'),
   'lily/taken': t('Damit gibt es schon ein anderes lily-Konto. Melde dich dort an und lösche es, wenn du es nicht mehr brauchst.'),
   'auth/code-expired': t('Der Code ist abgelaufen. Lass dir einen neuen schicken.'),
 };
@@ -134,6 +136,7 @@ export function setupLogin({ send, onChange }) {
   const error = $('#login-error');
   const buttons = { google: $('#btn-login-google'), apple: $('#btn-login-apple'), email: $('#btn-login-email') };
   const emailForm = $('#login-email');
+  const reviewForm = $('#login-review'); // für die Prüfer von Google Play
   const phoneForm = $('#login-phone');
   const codeForm = $('#login-code');
   let required = null; // null = der Server hat es noch nicht gesagt
@@ -201,15 +204,17 @@ export function setupLogin({ send, onChange }) {
 
   const mode = () => (change ? `change-${change}` : needPhone ? 'phone' : needIdentity ? 'identity' : 'start');
 
-  // start: Anmeldung auswählen oder Nummer, je nachdem was fehlt. email: Adresse eingeben.
+  // start: Anmeldung auswählen oder Nummer, je nachdem was fehlt. email: Adresse eingeben. review: Prüfer.
   // code: SMS oder E-Mail ist unterwegs
   function step(name) {
     const [title, text, button] = TEXTS[mode()];
     $('#login-start').hidden = name !== 'start';
     emailForm.hidden = name !== 'email';
+    reviewForm.hidden = name !== 'review';
     codeForm.hidden = name !== 'code';
     const byPhone = ['phone', 'change-phone'].includes(mode());
     for (const [kind, b] of Object.entries(buttons)) b.hidden = byPhone || !offered[kind];
+    $('#btn-login-review').hidden = mode() !== 'start' || !offered.review;
     phoneForm.hidden = !byPhone;
     $('#login-sms-note').hidden = !byPhone;
     $('#login-title').textContent = title;
@@ -317,6 +322,19 @@ export function setupLogin({ send, onChange }) {
       const mail = await request({ type: 'email:send', email, lang });
       if (current()) askCode('email', email, async (code) => ({ mail, code, email }));
     });
+  });
+
+  $('#btn-login-review').addEventListener('click', () => {
+    reviewForm.reset();
+    step('review');
+    reviewForm.elements.namedItem('name').focus();
+  });
+  $('#btn-review-other').addEventListener('click', () => step('start'));
+  reviewForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const review = reviewForm.elements.namedItem('name').value.trim();
+    const password = reviewForm.elements.password.value;
+    run((current) => signedIn('email', { review, password, email: review }, current));
   });
 
   phoneForm.addEventListener('submit', (e) => {

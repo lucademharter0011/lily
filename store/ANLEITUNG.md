@@ -66,31 +66,31 @@ Wer die alte Testversion auf dem Handy hat, muss sie vorher deinstallieren.
 | --- | --- |
 | Datenschutzerklärung | `https://lily-dating.onrender.com/datenschutz` |
 | Werbung | Nein |
-| App-Zugriff | „Einschränkungen vorhanden“, dann den englischen Text unten einfügen |
+| Anmeldedaten (früher „App-Zugriff“) | Ja, zugangsbeschränkt, dann den englischen Text unten einfügen |
 | Zielgruppe | nur **18 und älter**, dazu den Zugriff für Minderjährige sperren |
 | Kategorie | **Dating** |
 | Kinderschutz-Standards | `https://lily-dating.onrender.com/kinderschutz`, Kontakt: dein Name und deine E-Mail |
-| Altersfreigabe | Kommunikation/Soziales. Nutzer können miteinander sprechen: Ja. Standort: Ja, nur die ungefähre Entfernung. Käufe: Nein |
+| Altersfreigabe | Kommunikation/Soziales. „Sozial“, Dating: Ja, genauer Standort: Nein (nur grobe Entfernung), Käufe: Nein, Blockieren und Melden: Ja, Chatmoderation: Nein |
 | Werbe-ID | Nein |
 | Behörden-, Finanz-, Gesundheits-App | Nein |
 
-**App-Zugriff (für die Prüfer bei Google):**
+**Anmeldedaten (für die Prüfer bei Google):**
 
 ```
-Login step 1: tap "Mit Google anmelden" and choose any Google account, for example the one on your test device.
-Login step 2: enter the phone number NUMMER and tap "Code per SMS schicken". No SMS is sent. The code is always CODE.
-Then fill in the profile as described below.
-lily connects two people who are online at the same time.
-To test a call, open https://lily-dating.onrender.com in a desktop browser as the second person:
-accept the terms, log in, enter a first name, an age of 18 or more, choose "Divers" and "Alle", type "Wien" into the location field and pick it from the list, then press the pink button and allow the microphone.
-On the second device log in with a different Google account and the phone number NUMMER2, code CODE2.
-Do the same in the app. Both are connected within seconds.
+No Google account and no SMS code is needed for the review.
+1. Open lily, accept the terms and tap "Sign in".
+2. Tap "App reviewer login" below the sign-in buttons and enter the username and password given here.
+3. Fill in the profile: first name, an age of 18 or more, choose "Non-binary" and "Everyone", type "Wien" into the location field and pick it from the list.
+lily connects two people who are online at the same time, so a call needs a second person:
+open https://lily-dating.onrender.com in a desktop browser and sign in there the same way with the second account (reviewer2).
+Press the search button on both devices and allow the microphone. Both are connected within seconds.
 Swipe right on both sides to turn on the cameras. The flag icon opens "report" and "block".
+Both logins are reusable, work in every country and do not expire.
 ```
 
-Die Prüfer brauchen dafür zwei Testnummern: in Firebase unter **Authentication → Anmeldemethode →
-Telefon → Telefonnummern zum Testen** zwei erfundene Nummern mit je einem Code eintragen und oben
-statt NUMMER und CODE einsetzen. Nummern und Codes gehören nicht ins öffentliche Repo.
+Die Benutzernamen sind `reviewer1` und `reviewer2`. Die Passwörter denkst du dir aus, trägst sie
+bei Render als `REVIEW_PASSWORD_1` und `REVIEW_PASSWORD_2` ein (mindestens 12 Zeichen) und dieselben
+in der Play Console unter „Anmeldedaten“. Sie gehören nicht ins öffentliche Repo.
 
 **Vordergrunddienst „Mikrofon“:** Anwendungsfall „Audiozugriff im Hintergrund“. Lade
 `video-mikrofon-dienst.mp4` bei YouTube als **nicht gelistet** hoch und trage den Link ein.
