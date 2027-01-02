@@ -1,12 +1,13 @@
 'use strict';
 
-// Konten: Wer sich mit Google oder Telefonnummer anmeldet, bekommt hier ein Konto.
-// Gespeichert wird nur ein Prüfwert der Google-ID oder Nummer, nie Name, E-Mail oder die
-// Nummer selbst. Welche Geräte dazugehören, steht dabei, damit eine Sperre auch dann gilt,
+// Konten: Wer sich mit Google, Apple oder E-Mail anmeldet, bekommt hier ein Konto.
+// Gespeichert wird nur ein Prüfwert der ID, E-Mail-Adresse oder Nummer, nie der Name, die
+// Adresse oder die Nummer selbst. Welche Geräte dazugehören, steht dabei, damit eine Sperre auch dann gilt,
 // wenn sich jemand mit demselben Konto auf einem anderen Gerät anmeldet.
 //
-// Jedes Konto braucht eine bestätigte Nummer, und jede Nummer gehört zu genau einem Konto.
-// Wer mit Google kommt, bestätigt sie danach. Beide Wege führen dann ins selbe Konto.
+// Jedes Konto braucht eine dieser Anmeldungen und eine bestätigte Nummer, und jede Nummer gehört
+// zu genau einem Konto. Wer sich mit derselben Nummer auf einem anderen Weg anmeldet, landet
+// deshalb wieder in seinem Konto.
 
 const crypto = require('crypto');
 const path = require('path');
@@ -19,6 +20,8 @@ const MAX_DEVICES = 10;
 // Ein neuer Tag beginnt für alle um Mitternacht deutscher und österreichischer Zeit.
 const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' });
 const SESSION = /^[\w-]{43}$/;
+
+const IDENTITIES = ['google', 'apple', 'email'];
 
 const keyOf = ({ provider, id }) => hash(`lily-konto:${provider}:${id}`);
 
@@ -141,13 +144,17 @@ class Accounts {
     return Boolean(this.way(account, 'phone'));
   }
 
+  hasIdentity(account) {
+    return IDENTITIES.some((provider) => this.way(account, provider));
+  }
+
   /**
    * Fürs Profil. Die kurzen Kennungen verraten nichts, an ihnen merkt ein Gerät nur, ob die
    * Nummer und E-Mail-Adresse noch stimmen, die es sich selbst gemerkt hat.
    */
   ways(account) {
     const tag = (provider) => this.way(account, provider)?.slice(0, 12) ?? null;
-    return { phone: tag('phone'), google: tag('google') };
+    return { phone: tag('phone'), google: tag('google'), apple: tag('apple'), email: tag('email') };
   }
 
   transaction(work) {
@@ -163,18 +170,18 @@ class Accounts {
 
   // Ein Konto ohne Nummer geht in einem anderen auf. Geräte ziehen mit, damit eine Sperre bleibt.
   merge(from, into) {
-    const google = this.way(from, 'google');
+    const own = IDENTITIES.map((provider) => [this.way(from, provider), provider]).filter(([key]) => key);
     this.sql.moveSessions.run(into, from);
     this.sql.moveDevices.run(into, from);
     this.sql.keepSwipes.run(into, from, this.today());
     this.sql.moveAliases.run(into, from);
     this.sql.remove.run(from);
-    if (google) this.sql.addAlias.run(google, 'google', into);
+    for (const [key, provider] of own) this.sql.addAlias.run(key, provider, into);
   }
 
   /**
-   * Bestätigte Nummer zum Google-Konto. Gibt das Konto zurück, das danach gilt: Hat die
-   * Nummer schon eines, zieht die Google-Anmeldung dorthin um. Ohne Nummer kann man weder
+   * Bestätigte Nummer zur Anmeldung. Gibt das Konto zurück, das danach gilt: Hat die
+   * Nummer schon eines, zieht die Anmeldung dorthin um. Ohne Nummer kann man weder
    * suchen noch bezahlen, deshalb gehen dabei kein Abo und keine Chats verloren.
    */
   linkPhone(account, id) {
@@ -190,20 +197,21 @@ class Accounts {
   }
 
   /**
-   * Neue bestätigte Nummer oder anderes Google-Konto fürs selbe lily-Konto. Mit dem alten
-   * kommt man danach nicht mehr hinein. false: gehört schon zu einem anderen Konto.
+   * Neue bestätigte Nummer oder andere Anmeldung fürs selbe lily-Konto. Mit der alten
+   * kommt man danach nicht mehr hinein, auch nicht, wenn sie von einem anderen Anbieter ist. false: gehört schon zu einem anderen Konto.
    */
   change(account, { provider, id }) {
     const key = keyOf({ provider, id });
     const owner = this.owner(key);
-    if (owner === account && this.way(account, provider) === key) return true;
+    const old = provider === 'phone' ? ['phone'] : IDENTITIES;
+    if (owner === account && old.every((kind) => this.way(account, kind) === (kind === provider ? key : null))) return true;
     if (owner && owner !== account && this.hasPhone(owner)) return false;
     this.transaction(() => {
-      // Angefangene Google-Anmeldung ohne Nummer: Die gehört zur selben Person.
+      // Angefangene Anmeldung ohne Nummer: Die gehört zur selben Person.
       if (owner && owner !== account) this.merge(owner, account);
-      this.sql.dropAliases.run(account, provider);
+      for (const kind of old) this.sql.dropAliases.run(account, kind);
       if (key === account) return void this.sql.attach.run(account);
-      if (this.sql.provider.get(account)?.provider === provider) this.sql.detach.run(account);
+      if (old.includes(this.sql.provider.get(account)?.provider)) this.sql.detach.run(account);
       this.sql.addAlias.run(key, provider, account);
       this.sql.keepSwipes.run(account, key, this.today());
     });

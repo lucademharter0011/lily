@@ -1,5 +1,6 @@
-// Anmelden mit Google oder Telefonnummer. Eine bestätigte Nummer braucht jedes Konto,
-// deshalb kommt nach Google noch der Code per SMS. Beides lässt sich im Profil ändern.
+// Anmelden in zwei Schritten: zuerst Google, Apple oder E-Mail, danach die eigene Nummer per
+// SMS bestätigen. Beides braucht jedes Konto, und beides lässt sich im Profil ändern.
+// Den Code per E-Mail verschickt und prüft der lily-Server selbst, alles andere Firebase.
 //
 // Firebase prüft nur, wer du bist. Danach bekommt das Gerät vom lily-Server eine eigene
 // Sitzung, und der Eintrag bei Firebase wird gleich wieder gelöscht. Googles Code lädt
@@ -31,18 +32,25 @@ const ERRORS = {
   'auth/quota-exceeded': 'Heute können wir keine SMS mehr schicken. Versuch es bitte morgen noch einmal.',
   'auth/billing-not-enabled': 'SMS gehen gerade nicht. Versuch es bitte später noch einmal.',
   'auth/invalid-verification-code': 'Der Code stimmt nicht. Schau bitte noch einmal in die SMS.',
-  'lily/no-google': 'Auf diesem Handy ist kein Google-Konto angemeldet. Nimm deine Handynummer oder füge in den Android-Einstellungen ein Konto hinzu.',
+  'lily/no-google': 'Auf diesem Handy ist kein Google-Konto angemeldet. Füge in den Android-Einstellungen eines hinzu und versuch es noch einmal.',
   'auth/session-expired': 'Der Code ist abgelaufen. Lass dir einen neuen schicken.',
+  'lily/email': 'Diese E-Mail-Adresse stimmt nicht. Prüf sie bitte noch einmal.',
+  'lily/code': 'Der Code stimmt nicht. Schau bitte noch einmal in die E-Mail.',
+  'lily/expired': 'Der Code gilt nicht mehr. Lass dir einen neuen schicken.',
+  'lily/too-many': 'Gerade können wir keinen Code mehr schicken. Warte bitte etwas oder melde dich anders an.',
   'lily/taken': 'Damit gibt es schon ein anderes lily-Konto. Melde dich dort an und lösche es, wenn du es nicht mehr brauchst.',
   'auth/code-expired': 'Der Code ist abgelaufen. Lass dir einen neuen schicken.',
 };
-const CLOSED = ['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled'];
+const CLOSED = ['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled', 'auth/web-context-canceled', 'auth/web-context-cancelled'];
+
+const IDENTITIES = { google: 'Google', apple: 'Apple', email: 'E-Mail' };
 
 const TEXTS = {
-  start: ['Melde dich an', 'Jedes Profil braucht eine echte Handynummer. So kommen Fakes und Gesperrte schwerer rein. Andere sehen weder deine E-Mail-Adresse noch deine Nummer.', 'Anmelden'],
-  phone: ['Bestätige deine Nummer', 'Bei lily braucht jedes Profil eine echte Handynummer. So kommen Fakes und Gesperrte schwerer rein. Andere sehen deine Nummer nicht.', 'Nummer bestätigen'],
+  start: ['Melde dich an', 'Bist du neu, bestätigst du danach noch deine Handynummer und legst dein Profil an. Andere sehen weder deine E-Mail-Adresse noch deine Nummer.', ''],
+  identity: ['Wie willst du dich anmelden?', 'Deine Nummer allein reicht nicht mehr. Wähle aus, womit du dich künftig anmeldest. Dein Profil und deine Chats bleiben. Andere sehen deine E-Mail-Adresse nicht.', ''],
+  phone: ['Bestätige deine Nummer', 'Jetzt fehlt nur noch deine Nummer. Bei lily braucht jedes Profil eine echte Handynummer. So kommen Fakes und Gesperrte schwerer rein. Andere sehen deine Nummer nicht.', 'Nummer bestätigen'],
   'change-phone': ['Nummer ändern', 'Gib deine neue Handynummer ein. Mit der alten kommst du danach nicht mehr in dieses Konto.', 'Nummer ändern'],
-  'change-google': ['E-Mail ändern', 'Deine E-Mail-Adresse kommt von deinem Google-Konto. Wähle das Google-Konto aus, mit dem du dich künftig anmelden willst. Ein bisher verbundenes gilt dann nicht mehr.', ''],
+  'change-identity': ['Anmeldung ändern', 'Wähle aus, womit du dich künftig anmelden willst. Deine bisherige Anmeldung gilt dann nicht mehr.', ''],
 };
 
 // In der App erledigt das Android (SignInPlugin.java), weil Google die Anmeldung im
@@ -80,6 +88,13 @@ const web = {
     if (choose) provider.setCustomParameters({ prompt: 'select_account' });
     return proof(await fire.signInWithPopup(auth, provider));
   },
+  async apple() {
+    const { fire, auth } = await loadSdk();
+    const provider = new fire.OAuthProvider('apple.com');
+    provider.addScope('email'); // nur zum Anzeigen im eigenen Profil
+    provider.setCustomParameters({ locale: 'de' });
+    return proof(await fire.signInWithPopup(auth, provider));
+  },
   /** Verschickt die SMS und gibt zurück, womit man den Code prüft */
   async sendCode(phone) {
     const { fire, auth } = await loadSdk();
@@ -99,6 +114,7 @@ const web = {
 const app = {
   prepare: async () => {},
   google: () => native.google(),
+  apple: () => native.apple(),
   async sendCode(phone) {
     const known = await native.sendCode({ phone });
     // Manchmal erkennt Google die Nummer im Handy, dann braucht es keinen Code.
@@ -115,21 +131,25 @@ const firebase = isNativeApp ? app : web;
 export function setupLogin({ send, onChange }) {
   const box = $('#login-overlay');
   const error = $('#login-error');
-  const google = $('#btn-login-google');
+  const buttons = { google: $('#btn-login-google'), apple: $('#btn-login-apple'), email: $('#btn-login-email') };
+  const emailForm = $('#login-email');
   const phoneForm = $('#login-phone');
   const codeForm = $('#login-code');
-  let required = false;
+  let required = null; // null = der Server hat es noch nicht gesagt
   let needPhone = false; // angemeldet, aber noch ohne bestätigte Nummer
-  let change = null; // im Profil: 'phone' oder 'google' wird gerade geändert
-  let ways = null; // { phone, google }: Kennungen vom Server, null = nicht verbunden
-  let fresh = null; // gerade bestätigt: ['phone', Nummer] oder ['google', E-Mail]
+  let offered = { google: true }; // was auf diesem Server eingerichtet ist
+  let needIdentity = false; // Konto von früher, nur mit Nummer
+  let change = null; // im Profil: 'phone' oder 'identity' wird gerade geändert
+  let ways = null; // { phone, google, apple, email }: Kennungen vom Server, null = nicht verbunden
+  let fresh = null; // gerade bestätigt: ['phone', Nummer] oder zum Beispiel ['google', E-Mail]
   let done = null; // wartet jemand auf die Anmeldung?
   let answer = null; // wartet auf die Antwort unseres Servers
   let deleted = null; // wartet darauf, dass das Konto gelöscht ist
-  let sms = null; // Bestätigung der verschickten SMS
+  let sent = null; // prüft den Code, der per SMS oder E-Mail unterwegs ist
   let attempt = 0; // zählt hoch, sobald der Dialog neu auf- oder zugeht
 
   const session = () => localStorage.getItem(KEY);
+  const missing = () => Boolean(required) && (!session() || needPhone || needIdentity);
 
   function setSession(value) {
     if (value) localStorage.setItem(KEY, value);
@@ -137,6 +157,7 @@ export function setupLogin({ send, onChange }) {
       localStorage.removeItem(KEY);
       localStorage.removeItem(CONTACT_KEY);
       needPhone = false;
+      needIdentity = false;
       ways = null;
       showWays();
     }
@@ -158,9 +179,13 @@ export function setupLogin({ send, onChange }) {
     const saved = contact();
     const text = (kind, known, missing) => (!ways[kind] ? missing : saved[kind]?.tag === ways[kind] ? saved[kind].text : known);
     $('#account-phone').textContent = text('phone', 'Bestätigt', 'Noch nicht bestätigt');
-    $('#account-email').textContent = text('google', 'Mit Google verbunden', 'Nicht verbunden');
+    const used = Object.keys(IDENTITIES).filter((kind) => ways[kind]);
+    $('#account-email').textContent = used.map((kind) => {
+      const email = text(kind, '', '');
+      return email ? `${email}${kind === 'email' ? '' : ` (${IDENTITIES[kind]})`}` : IDENTITIES[kind];
+    }).join(', ') || 'Nicht verbunden';
     $('#btn-change-phone').textContent = ways.phone ? 'Ändern' : 'Bestätigen';
-    $('#btn-change-email').textContent = ways.google ? 'Ändern' : 'Verbinden';
+    $('#btn-change-email').textContent = used.length ? 'Ändern' : 'Verbinden';
     $('#btn-change-email').disabled = !ways.phone; // zuerst die Nummer
   }
 
@@ -173,36 +198,37 @@ export function setupLogin({ send, onChange }) {
     for (const b of box.querySelectorAll('button:not(#btn-login-cancel)')) b.disabled = on;
   }
 
-  const mode = () => (change ? `change-${change}` : needPhone ? 'phone' : 'start');
+  const mode = () => (change ? `change-${change}` : needPhone ? 'phone' : needIdentity ? 'identity' : 'start');
 
-  // start: Google, Nummer oder beides, je nachdem was fehlt. code: SMS ist unterwegs
+  // start: Anmeldung auswählen oder Nummer, je nachdem was fehlt. email: Adresse eingeben.
+  // code: SMS oder E-Mail ist unterwegs
   function step(name) {
     const [title, text, button] = TEXTS[mode()];
-    $('#login-start').hidden = name === 'code';
+    $('#login-start').hidden = name !== 'start';
+    emailForm.hidden = name !== 'email';
     codeForm.hidden = name !== 'code';
-    $('#login-google').hidden = !['start', 'change-google'].includes(mode());
-    $('#login-or').hidden = mode() !== 'start';
-    phoneForm.hidden = mode() === 'change-google';
-    $('#login-sms-note').hidden = mode() === 'change-google';
-    $('#btn-login-google span').textContent = change ? 'Google-Konto auswählen' : 'Mit Google anmelden';
+    const byPhone = ['phone', 'change-phone'].includes(mode());
+    for (const [kind, b] of Object.entries(buttons)) b.hidden = byPhone || !offered[kind];
+    phoneForm.hidden = !byPhone;
+    $('#login-sms-note').hidden = !byPhone;
     $('#login-title').textContent = title;
     $('#login-text').textContent = text;
-    $('#btn-login-code').textContent = button;
+    $('#btn-login-code').textContent = button || 'Weiter';
     showError('');
   }
 
   function finish(ok) {
     attempt++;
     box.hidden = true;
-    sms = null;
+    sent = null;
     change = null;
     const resolve = done;
     done = null;
     if (resolve) resolve(ok);
   }
 
-  // Der Server prüft den Ausweis von Firebase und gibt uns dafür eine Sitzung.
-  function exchange(type, token) {
+  // Fragt den Server und wartet auf seine Antwort, zum Beispiel: Ausweis hin, Sitzung zurück.
+  function request(msg) {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('Zeit abgelaufen')), ANSWER_MS);
       answer = (value, reason) => {
@@ -211,7 +237,7 @@ export function setupLogin({ send, onChange }) {
         if (value) resolve(value);
         else reject(Object.assign(new Error('abgelehnt'), { code: reason && `lily/${reason}` }));
       };
-      if (!send({ type, token })) answer(null);
+      if (!send(msg)) answer(null);
     });
   }
 
@@ -231,17 +257,21 @@ export function setupLogin({ send, onChange }) {
     }
   }
 
-  async function signedIn({ token, phone: number, email }, current) {
+  // proof ist der Ausweis von Firebase (token) oder der Code aus der E-Mail (mail, code).
+  async function signedIn(kind, { phone: number, email, ...proof }, current) {
     if (!current()) return;
     try {
-      fresh = number ? ['phone', number] : ['google', email];
+      fresh = [kind, number || email];
       if (change) {
-        await exchange('account:change', token);
+        await request({ type: 'account:change', ...proof });
       } else if (needPhone) {
-        await exchange('login:phone', token);
+        await request({ type: 'login:phone', ...proof });
         needPhone = false;
+      } else if (needIdentity) {
+        await request({ type: 'account:change', ...proof });
+        needIdentity = false;
       } else {
-        const { session: value, phone } = await exchange('login', token);
+        const { session: value, phone } = await request({ type: 'login', ...proof });
         setSession(value);
         needPhone = !phone;
       }
@@ -254,9 +284,39 @@ export function setupLogin({ send, onChange }) {
     }
   }
 
-  google.addEventListener('click', () => run(async (current) => {
-    await signedIn(await firebase.google(Boolean(change)), current);
+  buttons.google.addEventListener('click', () => run(async (current) => {
+    await signedIn('google', await firebase.google(mode() !== 'start'), current);
   }));
+  buttons.apple.addEventListener('click', () => run(async (current) => {
+    await signedIn('apple', await firebase.apple(), current);
+  }));
+  buttons.email.addEventListener('click', () => {
+    step('email');
+    emailForm.elements.email.focus();
+  });
+
+  // confirm(code) -> Nachweis für signedIn
+  function askCode(kind, where, confirm) {
+    sent = { kind, confirm };
+    step('code');
+    const mail = kind === 'email';
+    $('#login-code-label').textContent = mail ? 'Code aus der E-Mail' : 'Code aus der SMS';
+    $('#login-code-text').textContent = mail ? `Wir haben dir eine E-Mail an ${where} geschickt. Schau auch im Spam-Ordner nach.` : `Wir haben dir eine SMS an ${where} geschickt.`;
+    $('#btn-login-back').textContent = mail ? 'Andere Adresse oder neuer Code' : 'Andere Nummer oder neuer Code';
+    codeForm.reset();
+    codeForm.elements.code.focus();
+  }
+
+  emailForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const field = emailForm.elements.email;
+    const email = field.value.trim();
+    if (!email || !field.checkValidity()) return showError(ERRORS['lily/email']);
+    run(async (current) => {
+      const mail = await request({ type: 'email:send', email });
+      if (current()) askCode('email', email, async (code) => ({ mail, code, email }));
+    });
+  });
 
   phoneForm.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -266,14 +326,10 @@ export function setupLogin({ send, onChange }) {
       return;
     }
     run(async (current) => {
-      const sent = await firebase.sendCode(phone);
+      const sms = await firebase.sendCode(phone);
       if (!current()) return;
-      if (sent.known) return void await signedIn(sent.known, current);
-      sms = sent;
-      step('code');
-      $('#login-code-text').textContent = `Wir haben dir eine SMS an ${phone} geschickt.`;
-      codeForm.reset();
-      codeForm.elements.code.focus();
+      if (sms.known) return void await signedIn('phone', sms.known, current);
+      askCode('phone', phone, sms.confirm);
     });
   });
 
@@ -281,10 +337,11 @@ export function setupLogin({ send, onChange }) {
     e.preventDefault();
     const code = codeForm.elements.code.value.replace(/\D/g, '');
     if (code.length !== 6) return showError('Der Code hat 6 Ziffern.');
-    run(async (current) => signedIn(await sms.confirm(code), current));
+    run(async (current) => signedIn(sent.kind, await sent.confirm(code), current));
   });
 
-  $('#btn-login-back').addEventListener('click', () => step('start'));
+  $('#btn-login-back').addEventListener('click', () => step(sent?.kind === 'email' ? 'email' : 'start'));
+  $('#btn-login-other').addEventListener('click', () => step('start'));
   $('#btn-login-cancel').addEventListener('click', () => finish(false));
 
   $('#btn-logout').addEventListener('click', () => {
@@ -307,14 +364,19 @@ export function setupLogin({ send, onChange }) {
     if (done) finish(false);
     change = needPhone ? null : kind;
     phoneForm.reset();
-    if (await open()) toast(kind === 'phone' ? 'Deine Nummer ist gespeichert.' : 'Dein Google-Konto ist gespeichert.');
+    emailForm.reset();
+    if (await open()) toast(kind === 'phone' ? 'Deine Nummer ist gespeichert.' : 'Deine neue Anmeldung ist gespeichert.');
   }
   $('#btn-change-phone').addEventListener('click', () => edit('phone'));
-  $('#btn-change-email').addEventListener('click', () => edit('google'));
+  $('#btn-change-email').addEventListener('click', () => edit('identity'));
 
   return {
     session,
-    setRequired(on) { required = Boolean(on); },
+    /** kinds: { google, apple, email }, ältere Server kennen nur Google */
+    setRequired(on, kinds) {
+      required = Boolean(on);
+      offered = kinds || { google: true };
+    },
 
     /** Antwort des Servers: { session, phone }, session null = gilt nicht mehr */
     onSession(msg) {
@@ -326,9 +388,10 @@ export function setupLogin({ send, onChange }) {
     },
     /** Nummer bestätigt oder Anmeldeweg geändert */
     onDone() { if (answer) answer(true); },
-    onWays({ phone, google: googleTag }) {
-      ways = { phone, google: googleTag };
-      needPhone = !phone;
+    onWays({ type, ...tags }) {
+      ways = tags;
+      needPhone = !ways.phone;
+      needIdentity = !Object.keys(IDENTITIES).some((kind) => ways[kind]);
       if (fresh && ways[fresh[0]] && fresh[1]) {
         localStorage.setItem(CONTACT_KEY, JSON.stringify({ ...contact(), [fresh[0]]: { text: fresh[1], tag: ways[fresh[0]] } }));
       }
@@ -337,6 +400,8 @@ export function setupLogin({ send, onChange }) {
     },
     /** Der Server will erst eine bestätigte Nummer */
     phoneMissing() { needPhone = true; },
+    identityMissing() { needIdentity = true; },
+    onEmailSent(mail) { if (answer) answer(mail); },
     onDeleteFailed() { if (deleted) deleted(false); },
 
     /** true, sobald der Server das Konto gelöscht hat (oder es keines gibt) */
@@ -355,9 +420,14 @@ export function setupLogin({ send, onChange }) {
     },
     onFailed(reason) { if (answer) answer(null, reason); },
 
+    /** Steht schon fest, ob dieser Server eine Anmeldung verlangt? */
+    known: () => required !== null || Boolean(session()),
+    /** Fehlt noch die Anmeldung oder die bestätigte Nummer? */
+    missing,
+
     /** true, sobald man angemeldet ist oder es keine Anmeldung braucht */
     ensure() {
-      if (!required || (session() && !needPhone)) return Promise.resolve(true);
+      if (!missing()) return Promise.resolve(true);
       return open();
     },
     cancel: () => finish(false),

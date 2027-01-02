@@ -20,24 +20,28 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
+import com.google.android.gms.tasks.Task;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseException;
 import com.google.firebase.FirebaseNetworkException;
 import com.google.firebase.FirebaseOptions;
 import com.google.firebase.FirebaseTooManyRequestsException;
 import com.google.firebase.auth.AuthCredential;
+import com.google.firebase.auth.AuthResult;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseAuthException;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.auth.GoogleAuthProvider;
+import com.google.firebase.auth.OAuthProvider;
 import com.google.firebase.auth.PhoneAuthCredential;
 import com.google.firebase.auth.PhoneAuthOptions;
 import com.google.firebase.auth.PhoneAuthProvider;
+import java.util.Collections;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Anmelden mit Google oder SMS-Code. Google erlaubt das in einer App nicht im eingebauten
+ * Anmelden mit Google, Apple oder SMS-Code. Google erlaubt das in einer App nicht im eingebauten
  * Browser. Wie im Web prüft Firebase nur, wer es ist: Der Ausweis geht an den lily-Server,
  * und der Eintrag bei Firebase wird gleich wieder gelöscht.
  */
@@ -98,6 +102,22 @@ public class SignInPlugin extends Plugin {
                 }
             }
         );
+    }
+
+    /** Öffnet Apples Anmeldung in einem Browserfenster. Ergebnis: { token, email } */
+    @PluginMethod
+    public void apple(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            try {
+                OAuthProvider provider = OAuthProvider.newBuilder("apple.com", auth())
+                    .setScopes(Collections.singletonList("email"))
+                    .addCustomParameter("locale", "de")
+                    .build();
+                answer(call, auth().startActivityForSignInWithProvider(getActivity(), provider));
+            } catch (Exception e) {
+                fail(call, e);
+            }
+        });
     }
 
     /** Schickt die SMS. Ergebnis: leer, oder { token, phone }, wenn Google die Nummer ohne Code erkennt. */
@@ -165,8 +185,11 @@ public class SignInPlugin extends Plugin {
     }
 
     private void signIn(PluginCall call, AuthCredential credential) {
-        auth()
-            .signInWithCredential(credential)
+        answer(call, auth().signInWithCredential(credential));
+    }
+
+    private void answer(PluginCall call, Task<AuthResult> signIn) {
+        signIn
             .addOnFailureListener((e) -> fail(call, e))
             .addOnSuccessListener((result) -> {
                 FirebaseUser user = result.getUser();
@@ -177,15 +200,15 @@ public class SignInPlugin extends Plugin {
                 user
                     .getIdToken(true)
                     .addOnCompleteListener((task) -> {
-                        JSObject answer = new JSObject();
+                        JSObject proof = new JSObject();
                         if (task.isSuccessful()) {
-                            answer.put("token", task.getResult().getToken());
-                            answer.put("email", user.getEmail());
-                            answer.put("phone", user.getPhoneNumber());
+                            proof.put("token", task.getResult().getToken());
+                            proof.put("email", user.getEmail());
+                            proof.put("phone", user.getPhoneNumber());
                         }
                         // Der Ausweis gilt auch danach noch kurz, der Eintrag wird nicht mehr gebraucht.
                         user.delete();
-                        if (task.isSuccessful()) call.resolve(answer);
+                        if (task.isSuccessful()) call.resolve(proof);
                         else fail(call, task.getException());
                     });
             });

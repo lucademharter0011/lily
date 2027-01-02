@@ -25,7 +25,7 @@ function setup(t) {
   const mail = { down: false, async send(m) { if (mail.down) throw new Error('E-Mail weg'); mails.push(m); } };
   const confirm = confirmPurchase({ CONTACT_EMAIL: 'hallo@example.org' }, { mail, url: 'https://lily.test' });
   const billing = new Billing({ confirm, key: 'sk', webhookSecret: 'wh', price: 'price_1', url: 'https://lily.test', accounts, fetch: stripe.fetch, now });
-  const lobby = new Lobby({ skipCooldownMs: -1, billing, login: { accounts, tokens: { verify: async (id) => ({ provider: 'phone', id }) } } });
+  const lobby = new Lobby({ skipCooldownMs: -1, billing, login: { accounts, tokens: { verify: async (id) => ({ provider: id.startsWith('g-') ? 'google' : 'phone', id }) } } });
   let n = 0;
   const person = async (id) => {
     const sent = [];
@@ -34,6 +34,7 @@ function setup(t) {
     const last = (type) => sent.findLast((m) => m.type === type);
     send({ type: 'identify', device: `geraet-${String(++n).padStart(12, '0')}` });
     await send({ type: 'login', token: id });
+    await send({ type: 'account:change', token: `g-${id}` });
     return { client, sent, send, last, count: (type) => sent.filter((m) => m.type === type).length, join: () => send({ type: 'join', profile }) };
   };
   const event = (sub, type = 'customer.subscription.updated') => billing.webhook({ type, data: { object: { id: sub.id } } });

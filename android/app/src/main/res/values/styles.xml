@@ -20,7 +20,7 @@
     </style>
 
 
-    <!-- Startbildschirm: schwarz mit lily-Herz -->
+    <!-- Startbildschirm: schwarz mit Lilie -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/lily_black</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_lily_foreground</item>

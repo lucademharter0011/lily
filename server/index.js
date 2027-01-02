@@ -12,6 +12,7 @@ const { openAccounts } = require('./accounts');
 const { contractForms } = require('./contract');
 const { openMail } = require('./mail');
 const { FirebaseTokens } = require('./tokens');
+const { MailCodes } = require('./mailcodes');
 const { openBilling } = require('./billing');
 const { legalPages, moderationPage } = require('./pages');
 
@@ -70,7 +71,13 @@ function messageBudget(burst, perSecond) {
 
 function createServer({ ice = new IceServers(), skipCooldownMs, env = {}, tokens, stripe, mail = openMail(env) } = {}) {
   const projectId = (env.FIREBASE_PROJECT_ID || '').trim();
-  const login = projectId ? { accounts: openAccounts(env.DATA_DIR), tokens: tokens || new FirebaseTokens(projectId) } : null;
+  // Apple und E-Mail erscheinen erst, wenn sie eingerichtet sind (README.md, „Anmeldung“).
+  const login = projectId ? {
+    accounts: openAccounts(env.DATA_DIR),
+    tokens: tokens || new FirebaseTokens(projectId),
+    apple: (env.APPLE_LOGIN || '').trim() === '1',
+    codes: mail && new MailCodes(mail),
+  } : null;
   const billing = openBilling(env, login, { mail, ...stripe });
   const headers = securityHeaders(login && googleHosts(projectId));
   const moderation = new Moderation({ dir: env.DATA_DIR });
@@ -96,7 +103,7 @@ function createServer({ ice = new IceServers(), skipCooldownMs, env = {}, tokens
       }
     });
   }
-  app.use(legalPages(env, { billing: Boolean(billing) }));
+  app.use(legalPages(env, { billing: Boolean(billing), apple: Boolean(login?.apple), mail: Boolean(login?.codes) }));
   if (billing) app.use(contractForms(env, { mail }));
   app.use(moderationPage(moderation, env.ADMIN_PASSWORD));
   app.get('/health', (req, res) => res.json({ ok: true, online: lobby.onlineCount() }));

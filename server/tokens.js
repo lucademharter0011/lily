@@ -1,12 +1,12 @@
 'use strict';
 
-// Prüft die Anmeldung bei Firebase: Das Gerät bringt nach Google oder SMS-Code einen
+// Prüft die Anmeldung bei Firebase: Das Gerät bringt nach Google, Apple oder SMS-Code einen
 // Ausweis (ID-Token) mit. Google hat ihn unterschrieben, die Schlüssel dazu sind öffentlich.
 
 const crypto = require('crypto');
 
 const KEYS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
-const PROVIDERS = { 'google.com': 'google', phone: 'phone' };
+const PROVIDERS = { 'google.com': 'google', 'apple.com': 'apple', phone: 'phone' };
 const FRESH_S = 10 * 60; // der Ausweis dient nur zum Anmelden, danach gilt die eigene Sitzung
 const SLACK_S = 60; // Uhren gehen nie ganz gleich
 const REFETCH_MS = 60_000;

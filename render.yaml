@@ -20,7 +20,7 @@ services:
       # Ordner auf der Festplatte (siehe unten) für Konten, Meldungen, Sperren und wartende Nachrichten.
       - key: DATA_DIR
         value: /data
-      # Anmeldung mit Google oder Handynummer über dieses Firebase-Projekt. Ohne den Eintrag geht
+      # Anmeldung mit Google und Handynummer über dieses Firebase-Projekt. Ohne den Eintrag geht
       # lily ohne Anmeldung. Die übrigen (öffentlichen) Angaben stehen in public/js/login.js.
       - key: FIREBASE_PROJECT_ID
         value: lily-dating
@@ -32,7 +32,10 @@ services:
         sync: false
       - key: STRIPE_PRICE_ID
         sync: false
-      # E-Mails zum Abo (Vertrag, Widerruf, Kündigung) über https://www.brevo.com. Absender ist CONTACT_EMAIL.
+      # „Mit Apple anmelden“: erst auf 1 setzen, wenn Apple eingerichtet ist (README.md, „Anmeldung“).
+      - key: APPLE_LOGIN
+        sync: false
+      # Codes zum Anmelden und E-Mails zum Abo über https://www.brevo.com. Absender ist CONTACT_EMAIL.
       - key: BREVO_API_KEY
         sync: false
       # Gespräche nur über TURN, damit Fremde keine IP-Adressen voneinander sehen.

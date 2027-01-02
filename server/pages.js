@@ -47,7 +47,7 @@ function layout(title, body, { nav = true, abo = false } = {}) {
 </html>`;
 }
 
-function legalText(slug, env, { billing = false } = {}) {
+function legalText(slug, env, { billing = false, apple = false, mail = false } = {}) {
   const missing = '<mark>noch nicht eingetragen</mark>';
   const email = (env.CONTACT_EMAIL || '').trim();
   const values = {
@@ -58,13 +58,16 @@ function legalText(slug, env, { billing = false } = {}) {
   };
   return fs.readFileSync(path.join(__dirname, 'pages', `${slug}.html`), 'utf8')
     .replace(/<!--abo-->([\s\S]*?)<!--\/abo-->/g, billing ? '$1' : '') // nur, wenn es das Abo gibt
+    .replace(/<!--apple-->([\s\S]*?)<!--\/apple-->/g, apple ? '$1' : '') // nur, wenn man sich so anmelden kann
+    .replace(/<!--mail-->([\s\S]*?)<!--\/mail-->/g, mail ? '$1' : '')
+    .replace(/<!--brevo-->([\s\S]*?)<!--\/brevo-->/g, billing || mail ? '$1' : '')
     .replace(/\{\{(\w+)\}\}/g, (_, key) => values[key]);
 }
 
-function legalPages(env, { billing = false } = {}) {
+function legalPages(env, { billing = false, apple = false, mail = false } = {}) {
   const router = express.Router();
   for (const [slug, title] of Object.entries({ ...PAGES, ...(billing && ABO_PAGES) })) {
-    const html = legalText(slug, env, { billing });
+    const html = legalText(slug, env, { billing, apple, mail });
     router.get(`/${slug}`, (req, res) => res.send(layout(title, html, { abo: billing })));
   }
   return router;

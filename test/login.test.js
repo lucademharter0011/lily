@@ -11,6 +11,7 @@ const { Lobby } = require('../server/lobby');
 const { FirebaseTokens } = require('../server/tokens');
 const { openAccounts } = require('../server/accounts');
 const { createServer } = require('../server');
+const { MailCodes } = require('../server/mailcodes');
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = 1_800_000_000_000;
@@ -167,6 +168,12 @@ test('Ohne Anmeldung keine Suche, mit Anmeldung schon', async (t) => {
   assert.equal(a.last('queued'), undefined);
 
   const session = await a.login('+431');
+  a.join();
+  assert.equal(a.last('error').code, 'identity', 'ein altes Konto nur mit Nummer muss Google nachholen');
+  assert.equal(lobby.queue.length, 0);
+  const { account } = a.client;
+  await a.send({ type: 'account:change', token: 'g-1' });
+  assert.equal(a.client.account, account, 'und bleibt dabei dasselbe Konto');
   a.join();
   assert.ok(a.last('queued'));
   lobby.disconnect(a.client);
@@ -370,6 +377,89 @@ test('Ändern geht nur angemeldet, mit Nummer und ohne Sperre', async (t) => {
   await refused('kaputt');
   lobby.moderation.ban(a.client.device, { name: 'Kim' });
   await refused('+432');
+});
+
+test('Code per E-Mail: gilt einmal, kurz und nicht für beliebig viele Versuche', async () => {
+  const clock = { now: NOW };
+  const mails = [];
+  const codes = new MailCodes({ send: async (m) => mails.push(m) }, { now: () => clock.now });
+  const lastCode = () => />(\d{6})</.exec(mails.at(-1).html)[1];
+  for (const junk of [null, 5, {}, '', 'kim', 'kim@x', 'a@b.de, c@d.de', `${'x'.repeat(120)}@b.de`]) assert.deepEqual(await codes.send(junk), { reason: 'email' });
+  const { id } = await codes.send('  Kim@Example.org ');
+  assert.equal(mails[0].to, 'kim@example.org');
+  assert.equal(mails[0].subject.includes(lastCode()), false);
+  const wrong = lastCode() === '000000' ? '000001' : '000000';
+  assert.deepEqual(codes.check(id, wrong), { reason: 'code' });
+  assert.deepEqual(codes.check('andere', lastCode()), { reason: 'expired' });
+  assert.deepEqual(codes.check(id, lastCode()), { provider: 'email', id: 'kim@example.org' });
+  assert.deepEqual(codes.check(id, lastCode()), { reason: 'expired' }, 'nur einmal');
+
+  const second = await codes.send('kim@example.org');
+  for (let i = 0; i < 5; i++) assert.equal(codes.check(second.id, wrong === lastCode() ? '111111' : wrong).reason, 'code');
+  assert.equal(codes.check(second.id, lastCode()).reason, 'expired', 'nach 5 Versuchen ist Schluss');
+  const third = await codes.send('kim@example.org');
+  clock.now += 10 * 60 * 1000;
+  assert.equal(codes.check(third.id, lastCode()).reason, 'expired');
+  await codes.send('kim@example.org');
+  assert.deepEqual(await codes.send('KIM@example.org'), { reason: 'too-many' });
+  for (let i = 0; i < 300; i++) await codes.send(`p${i}@example.org`);
+  assert.equal(mails.length, 200, 'der Rest des Tages bleibt für Verträge');
+  clock.now += DAY;
+  assert.ok((await codes.send('kim@example.org')).id);
+});
+
+test('Google, Apple oder E-Mail: mit derselben Nummer ist es dasselbe Konto', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const { lobby, person } = setup(t);
+  const mails = [];
+  const mail = { send: async (m) => { if (mail.down) throw new Error('weg'); mails.push(m); } };
+  const a = person(1);
+  assert.deepEqual(a.last('hello').ways, { google: true, apple: false, email: false });
+  a.identify();
+  await a.send({ type: 'email:send', email: 'kim@example.org' });
+  assert.ok(a.last('login:failed'), 'ohne Einrichtung gibt es keinen Code');
+
+  lobby.login.codes = new MailCodes(mail);
+  lobby.login.tokens.verify = async (id) => ({ provider: { g: 'google', a: 'apple', '+': 'phone' }[id[0]], id });
+  assert.equal(person(9).last('hello').ways.email, true);
+  const proof = async (p, email) => {
+    await p.send({ type: 'email:send', email });
+    return { mail: p.last('email:sent').mail, code: />(\d{6})</.exec(mails.at(-1).html)[1] };
+  };
+  const first = await proof(a, 'kim@example.org');
+  await a.send({ type: 'login', ...first, code: 'x' });
+  assert.equal(a.last('login:failed').reason, 'code');
+  assert.equal(a.client.account, null);
+  await a.send({ type: 'login', ...first });
+  assert.equal(a.last('session').phone, false);
+  a.join();
+  assert.equal(a.last('error').code, 'phone');
+  await a.send({ type: 'login:phone', ...await proof(a, 'zwei@example.org') });
+  assert.equal(a.last('phone:ok'), undefined, 'eine E-Mail-Adresse ist keine Nummer');
+  await a.send({ type: 'login:phone', token: '+431' });
+  a.join();
+  assert.ok(a.last('queued'));
+  const { account } = a.client;
+
+  const b = person(2);
+  await b.login('apple-1');
+  assert.notEqual(b.client.account, account);
+  await b.send({ type: 'login:phone', token: '+431' });
+  assert.equal(b.client.account, account);
+  const both = b.last('ways');
+  assert.ok(both.apple && both.email && !both.google);
+
+  await b.send({ type: 'account:change', token: 'g-1' });
+  const now = b.last('ways');
+  assert.ok(now.google && now.phone && !now.apple && !now.email, 'nach dem Ändern gilt nur noch die neue Anmeldung');
+  const c = person(3);
+  await c.send({ type: 'login', ...await proof(c, 'kim@example.org') });
+  assert.notEqual(c.client.account, account);
+  assert.equal(c.last('session').phone, false);
+  mail.down = true;
+  const n = c.sent.length;
+  await c.send({ type: 'email:send', email: 'neu@example.org' });
+  assert.deepEqual(c.sent.slice(n), [{ type: 'login:failed' }]);
 });
 
 test('Google darf nur auf die Seite, wenn die Anmeldung eingeschaltet ist', async (t) => {

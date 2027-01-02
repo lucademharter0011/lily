@@ -15,6 +15,7 @@ const MAX_BLOCKED = 500;
 const MAX_RECENT = 3; // so viele frühere Gespräche kann man noch melden
 const MAX_FEEDBACK = 5; // je Verbindung
 const MAX_LOGINS = 10; // je Verbindung
+const MAX_MAILS = 5; // je Verbindung
 const MAX_PLAN_REQUESTS = 20; // je Verbindung
 const REASONS = ['Beleidigend', 'Unangemessen', 'Minderjährig', 'Fake/Spam', 'Sonstiges'];
 const MAX_PROMPTS = 6;
@@ -92,7 +93,7 @@ class Lobby {
     this.rooms = new Map();
     this.contacts = new Contacts({ mailbox }); // gespeicherte Chats nach einem Match
     this.moderation = moderation;
-    this.login = login; // { accounts, tokens } – ohne geht es ohne Anmeldung (zu Hause, Tests)
+    this.login = login; // { accounts, tokens, apple, codes } – ohne geht es ohne Anmeldung (zu Hause, Tests)
     this.billing = billing; // zählt Swipes und verkauft das Abo, null = alles gratis
     if (billing) billing.onChange = (account) => this.sendPlan(account);
     this.giphyKey = giphyKey; // GIPHY verlangt, dass die Geräte selbst dort suchen
@@ -113,6 +114,7 @@ class Lobby {
       device: null, // Hash der Geräte-Kennung, für Blockieren und Sperren
       account: null, // angemeldet mit diesem Konto
       logins: 0,
+      mails: 0,
       planRequests: 0,
       blocked: new Set(), // Kürzel blockierter Personen, gelten nur für dieses Gerät
       recent: [], // letzte Gespräche, damit man auch nach dem Auflegen melden kann
@@ -125,7 +127,7 @@ class Lobby {
       },
     };
     this.clients.set(client.id, client);
-    client.send({ type: 'hello', online: this.onlineCount(), ...(this.giphyKey && { giphy: this.giphyKey }), ...(this.login && { login: true }), ...(this.billing && { abo: true }) });
+    client.send({ type: 'hello', online: this.onlineCount(), ...(this.giphyKey && { giphy: this.giphyKey }), ...(this.login && { login: true, ways: { google: true, apple: Boolean(this.login.apple), email: Boolean(this.login.codes) } }), ...(this.billing && { abo: true }) });
     return client;
   }
 
@@ -145,9 +147,10 @@ class Lobby {
         this.identify(client, msg);
         this.resume(client, msg.session);
         return this.openChats(client, msg.chats);
-      case 'login': return this.signIn(client, msg.token);
-      case 'login:phone': return this.linkPhone(client, msg.token);
-      case 'account:change': return this.changeWay(client, msg.token);
+      case 'login': return this.signIn(client, msg);
+      case 'login:phone': return this.linkPhone(client, msg);
+      case 'account:change': return this.changeWay(client, msg);
+      case 'email:send': return this.sendEmailCode(client, msg.email);
       case 'logout': return this.signOut(client, msg.session);
       case 'account:delete': return this.deleteAccount(client);
       case 'plan:buy': return this.planPage(client, 'buy');
@@ -191,13 +194,31 @@ class Lobby {
     this.sendPlan(client.account);
   }
 
-  async signIn(client, token) {
+  /** Wer ist das? { provider, id }, { reason } oder null. Ausweis von Firebase oder Code aus der E-Mail. */
+  async prove({ token, mail, code }) {
+    if (mail) return this.login.codes ? this.login.codes.check(mail, code) : null;
+    return this.login.tokens.verify(token);
+  }
+
+  async sendEmailCode(client, email) {
+    if (!this.login?.codes || client.mails >= MAX_MAILS) return void client.send({ type: 'login:failed', reason: 'too-many' });
+    client.mails++;
+    try {
+      const { id, reason } = await this.login.codes.send(email);
+      client.send(id ? { type: 'email:sent', mail: id } : { type: 'login:failed', reason });
+    } catch (err) {
+      console.error('[Code per E-Mail]', err.message);
+      client.send({ type: 'login:failed' });
+    }
+  }
+
+  async signIn(client, msg) {
     if (!this.login || client.logins >= MAX_LOGINS) return void client.send({ type: 'login:failed' });
     client.logins++;
     try {
-      const who = await this.login.tokens.verify(token);
+      const who = await this.prove(msg);
       if (!this.clients.has(client.id)) return; // inzwischen getrennt
-      if (!who) return void client.send({ type: 'login:failed' });
+      if (!who?.provider) return void client.send({ type: 'login:failed', reason: who?.reason });
       const { account, session } = this.login.accounts.login(who, client.device);
       client.account = account;
       client.send({ type: 'session', session, phone: this.login.accounts.hasPhone(account) });
@@ -209,12 +230,12 @@ class Lobby {
     }
   }
 
-  // Nach der Google-Anmeldung: die eigene Nummer per SMS bestätigen
-  async linkPhone(client, token) {
+  // Zweiter Schritt: die eigene Nummer per SMS bestätigen
+  async linkPhone(client, msg) {
     if (!this.login || !client.account || client.logins >= MAX_LOGINS) return void client.send({ type: 'login:failed' });
     client.logins++;
     try {
-      const who = await this.login.tokens.verify(token);
+      const who = await this.prove(msg);
       if (!this.clients.has(client.id)) return;
       const before = client.account;
       if (!before || who?.provider !== 'phone') return void client.send({ type: 'login:failed' });
@@ -229,14 +250,15 @@ class Lobby {
     }
   }
 
-  // Im Profil: neue Nummer oder anderes Google-Konto
-  async changeWay(client, token) {
+  // Im Profil: neue Nummer oder andere Anmeldung. Alte Konten nur mit Nummer holen die Anmeldung so nach.
+  async changeWay(client, msg) {
     if (!this.login || !client.account || client.logins >= MAX_LOGINS) return void client.send({ type: 'login:failed' });
     client.logins++;
     try {
-      const who = await this.login.tokens.verify(token);
+      const who = await this.prove(msg);
       if (!this.clients.has(client.id)) return;
       const { accounts } = this.login;
+      if (who?.reason) return void client.send({ type: 'login:failed', reason: who.reason });
       // Gesperrte dürfen ihre Nummer nicht freibekommen, und ohne Nummer geht es über login:phone.
       if (!who || !client.account || !accounts.hasPhone(client.account) || this.banOf(client)) return void client.send({ type: 'login:failed' });
       const { account } = client;
@@ -327,6 +349,10 @@ class Lobby {
     }
     if (this.login && !this.login.accounts.hasPhone(client.account)) {
       client.send({ type: 'error', code: 'phone', message: 'lily braucht jetzt deine Handynummer. Bitte lade die Seite neu.' });
+      return;
+    }
+    if (this.login && !this.login.accounts.hasIdentity(client.account)) {
+      client.send({ type: 'error', code: 'identity', message: 'lily braucht jetzt auch eine Anmeldung mit Google, Apple oder E-Mail. Bitte hol dir die neue Version.' });
       return;
     }
     const profile = rawProfile ? validateProfile(rawProfile, client.clips) : client.profile;

@@ -156,10 +156,24 @@ Ort: `LILY_KEYS`). Er liegt absichtlich nicht im Projekt. **Unbedingt sichern.**
 | `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `CONTACT_EMAIL` | – | Angaben für Impressum, Datenschutz, Regeln und Kinderschutz. Zeilen der Anschrift mit `\|` trennen |
 | `ADMIN_PASSWORD`   | –                          | Passwort für `/moderation`, mindestens 12 Zeichen. Ohne gibt es die Seite nicht |
 | `DATA_DIR`         | –                          | Ordner, in dem Konten, Meldungen, Sperren und noch nicht zugestellte Nachrichten liegen (braucht Node 22.13 oder neuer). Ohne sind sie nach einem Neustart weg |
-| `FIREBASE_PROJECT_ID` | –                       | Schaltet die Anmeldung mit Google oder Handynummer ein. Jedes Konto braucht eine per SMS bestätigte Nummer, dafür muss Firebase im Tarif Blaze laufen (braucht Node 22.13 oder neuer). Ohne geht lily ohne Anmeldung, praktisch zu Hause |
+| `FIREBASE_PROJECT_ID` | –                       | Schaltet die Anmeldung ein: erst Google, Apple oder E-Mail, danach eine per SMS bestätigte Handynummer. Beides braucht jedes Konto, dafür muss Firebase im Tarif Blaze laufen (braucht Node 22.13 oder neuer). Ohne geht lily ohne Anmeldung, praktisch zu Hause |
+| `BREVO_API_KEY`    | –                          | Verschickt E-Mails über [Brevo](https://www.brevo.com). Zusammen mit `CONTACT_EMAIL` erscheint „Mit E-Mail anmelden“, siehe „Anmeldung“ |
+| `APPLE_LOGIN`      | aus                        | `1` zeigt „Mit Apple anmelden“. Erst eintragen, wenn Apple eingerichtet ist, siehe „Anmeldung“ |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID` | – | Swipe-Limit (20 neue Leute am Tag) und Abo, siehe „Abo mit Stripe“. Fehlt eines davon, `BREVO_API_KEY` oder die Anmeldung, ist alles gratis |
 | `SKIP_COOLDOWN_MS` | `600000` (10 Min.)         | Wie lange man jemanden nach „weiter“ nicht wieder trifft |
 | `LILY_SERVER`      | dieser PC, Port 3000       | Nur beim Bauen der Android-App: Server-Adresse, die in die App kommt |
+
+## Anmeldung
+
+Google ist mit `FIREBASE_PROJECT_ID` an. Die anderen beiden erscheinen erst, wenn sie eingerichtet sind:
+
+- **E-Mail:** Konto bei Brevo anlegen, `CONTACT_EMAIL` dort als Absender bestätigen und den
+  API-Schlüssel als `BREVO_API_KEY` bei Render eintragen. lily schickt einen Code mit 6 Ziffern.
+  Das sind höchstens 200 am Tag (`server/mailcodes.js`), weil Brevo kostenlos nur 300 verschickt.
+- **Apple:** braucht das Apple Developer Program (99 Dollar im Jahr). Dort eine App-ID und eine
+  Services-ID mit „Sign in with Apple“ anlegen, als Rückkehradresse
+  `https://<firebase-projekt>.firebaseapp.com/__/auth/handler` und einen Schlüssel dazu. Alles in
+  Firebase unter Authentication → Anmeldemethode → Apple eintragen, danach `APPLE_LOGIN=1` bei Render.
 
 ## Abo mit Stripe
 
@@ -279,7 +293,7 @@ android/            Android-App (Capacitor), Icon und Berechtigungen
     CallService*.java       hält Gespräche im Hintergrund am Leben
     LocalNetworkPlugin.java Erlaubnis fürs lokale Netz (Android 17+)
     AudioRoutePlugin.java   Erlaubnis fürs Bluetooth-Headset (Android 12+)
-    SignInPlugin.java       Anmeldung mit Google und SMS-Code
+    SignInPlugin.java       Anmeldung mit Google, Apple und SMS-Code
     AppSettingsPlugin.java  Android-Einstellungen von lily, Kennung fürs Blockieren
   app/src/release/          Unterschiede der Store-Fassung
 store/              Texte, Bilder und Anleitung für den Play Store

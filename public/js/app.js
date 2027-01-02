@@ -44,6 +44,21 @@ const state = {
   timer: null,
 };
 
+// ---------- Ladeanimation ----------
+// In der App bleibt sie, bis der Server geantwortet hat, aber nie länger als vier Sekunden.
+// Im Browser verschwindet sie, sobald lily bereit ist.
+const SPLASH_MIN = isNativeApp ? 1600 : 0;
+function endSplash() {
+  const splash = $('#splash');
+  if (!splash || splash.dataset.ending) return;
+  splash.dataset.ending = '1';
+  setTimeout(() => {
+    splash.classList.add('done');
+    setTimeout(() => splash.remove(), 450);
+  }, Math.max(0, SPLASH_MIN - performance.now()));
+}
+setTimeout(endSplash, isNativeApp ? 4000 : 0);
+
 // ---------- Elemente ----------
 const el = {
   form: $('#profile-form'),
@@ -261,9 +276,11 @@ if (isNativeApp) {
 function handle(msg) {
   switch (msg.type) {
     case 'hello':
+      endSplash();
       el.online.textContent = msg.online;
       gifs.setKey(msg.giphy);
-      login.setRequired(msg.login);
+      login.setRequired(msg.login, msg.ways);
+      showMe();
       for (const a of $$('[data-abo]')) a.hidden = !msg.abo;
       checkConnection();
       break;
@@ -292,6 +309,10 @@ function handle(msg) {
       break;
     case 'ways':
       login.onWays(msg);
+      showMe();
+      break;
+    case 'email:sent':
+      login.onEmailSent(msg.mail);
       break;
     case 'login:failed':
       login.onFailed(msg.reason);
@@ -371,8 +392,9 @@ function handle(msg) {
       break;
     case 'error':
       goHome();
-      if (msg.code === 'login' || msg.code === 'phone') {
+      if (['login', 'phone', 'identity'].includes(msg.code)) {
         if (msg.code === 'login') login.forget(); // die Sitzung gilt nicht mehr
+        else if (msg.code === 'identity') login.identityMissing();
         else login.phoneMissing();
         login.ensure().then((ok) => { if (ok) startWithMic(); });
       } else toast(msg.message);
@@ -454,9 +476,12 @@ function showMe() {
   const complete = profileComplete();
   const me = readBasics();
   $('#me-card').hidden = !complete;
+  // Mitten in der Anmeldung abgebrochen: Ins Profil kommt man noch nicht, löschen muss trotzdem gehen.
+  $('#btn-delete-start').hidden = !(login.session() && login.missing() && !me.name);
   $('#new-hint').hidden = complete;
-  $('#btn-start span').textContent = complete ? 'Mikrofon an & loslegen' : me.name ? 'Profil ergänzen' : 'Profil anlegen';
-  $('#new-hint').textContent = me.name ? 'In deinem Profil fehlt noch etwas, zum Beispiel dein Standort.' : 'Leg zuerst kurz dein Profil an. Das dauert keine Minute.';
+  const signIn = login.missing(); // die Anmeldung kommt vor dem Profil
+  $('#btn-start span').textContent = complete ? 'Mikrofon an & loslegen' : signIn ? 'Anmelden' : me.name ? 'Profil ergänzen' : 'Profil anlegen';
+  $('#new-hint').textContent = signIn ? 'Zuerst meldest du dich an und bestätigst deine Handynummer. Danach legst du dein Profil an.' : me.name ? 'In deinem Profil fehlt noch etwas, zum Beispiel dein Standort.' : 'Leg zuerst kurz dein Profil an. Das dauert keine Minute.';
   if (!complete) return;
   const n = promptEditor.value().length;
   $('#me-card i').textContent = [...me.name][0];
@@ -473,14 +498,24 @@ el.form.addEventListener('submit', (e) => {
   navigate('search');
 });
 $('#me-card').addEventListener('click', () => navigate('profile'));
+$('#btn-delete-start').addEventListener('click', () => $('#btn-delete').click());
 
-$('#btn-start').addEventListener('click', async () => {
-  if (!profileComplete()) {
-    const untouched = !readBasics().name;
-    navigate('profile');
-    if (!untouched) el.form.reportValidity();
+// Ein neues Profil gibt es erst nach der Anmeldung mit bestätigter Handynummer.
+async function createProfile() {
+  if (!login.known()) {
+    toast('lily verbindet sich noch mit dem Server. Versuch es bitte gleich noch einmal.', 4500);
     return;
   }
+  const signIn = login.missing();
+  if (!await login.ensure()) return;
+  showMe();
+  openProfile();
+  if (signIn) toast('Geschafft! Jetzt fehlt nur noch dein Profil.');
+  else if (readBasics().name) el.form.reportValidity();
+}
+
+$('#btn-start').addEventListener('click', async () => {
+  if (!profileComplete()) return void await createProfile();
   state.profile = { ...readBasics(), prompts: promptEditor.value() };
   if (isNativeApp && !isStoreApp && !isConnected()) {
     serverBox.open = true;
@@ -491,6 +526,14 @@ $('#btn-start').addEventListener('click', async () => {
 });
 
 // ---------- Navigation: Suche, Chats, Profil ----------
+function openProfile() {
+  if (state.searching) {
+    cancelSearch();
+    toast('Suche angehalten, solange du dein Profil bearbeitest.');
+  }
+  showScreen('profile');
+}
+
 function navigate(tab) {
   if (state.call) return;
   cancelRecording();
@@ -498,11 +541,9 @@ function navigate(tab) {
   chats.close();
   if (tab === 'chats') return void chats.open(); // die Suche läuft dabei weiter
   if (tab === 'profile') {
-    if (state.searching) {
-      cancelSearch();
-      toast('Suche angehalten, solange du dein Profil bearbeitest.');
-    }
-    showScreen('profile');
+    // Ein angefangenes Profil bleibt offen, damit man seine Daten auch ohne Anmeldung löschen kann.
+    if (readBasics().name) openProfile();
+    else createProfile();
     return;
   }
   showScreen(state.searching ? 'search' : 'start');
@@ -976,6 +1017,8 @@ const plan = setupPlan({ send });
 const showAccount = () => {
   $('#btn-logout').hidden = !login.session();
   if (!login.session()) plan.clear();
+  showMe();
+  if (currentScreen() === 'profile' && login.missing() && !readBasics().name) showScreen('start');
 };
 showAccount();
 const gifs = setupGifs();

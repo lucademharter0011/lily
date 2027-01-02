@@ -77,11 +77,13 @@ Wer die alte Testversion auf dem Handy hat, muss sie vorher deinstallieren.
 **App-Zugriff (für die Prüfer bei Google):**
 
 ```
-Login: enter the phone number NUMMER and tap "Code per SMS schicken". No SMS is sent. The code is always CODE.
+Login step 1: tap "Mit Google anmelden" and choose any Google account, for example the one on your test device.
+Login step 2: enter the phone number NUMMER and tap "Code per SMS schicken". No SMS is sent. The code is always CODE.
+Then fill in the profile as described below.
 lily connects two people who are online at the same time.
 To test a call, open https://lily-dating.onrender.com in a desktop browser as the second person:
-accept the terms, enter a first name, an age of 18 or more, choose "Divers" and "Alle", type "Wien" into the location field and pick it from the list, then press the pink button and allow the microphone.
-On the second device log in with the phone number NUMMER2, code CODE2.
+accept the terms, log in, enter a first name, an age of 18 or more, choose "Divers" and "Alle", type "Wien" into the location field and pick it from the list, then press the pink button and allow the microphone.
+On the second device log in with a different Google account and the phone number NUMMER2, code CODE2.
 Do the same in the app. Both are connected within seconds.
 Swipe right on both sides to turn on the cameras. The flag icon opens "report" and "block".
 ```
@@ -102,7 +104,7 @@ lily is a voice call app. When the user starts a call and then switches to anoth
 - Erhebt die App Daten? **Ja.** Verschlüsselt übertragen? **Ja.** Kann man die Löschung
   verlangen? **Ja**, Link: `https://lily-dating.onrender.com/datenschutz#loeschen`
 - Weitergabe an Dritte? **Nein.** (Google prüft die Anmeldung als Dienstleister.) Konto in der App? **Ja**,
-  mit Telefonnummer, auf Wunsch zusätzlich mit Google. Löschen: in der App unter Profil → „Meine Daten löschen“, Link wie oben
+  mit Google (oder Apple oder E-Mail, sobald eingerichtet) und Telefonnummer. Löschen: in der App unter Profil → „Meine Daten löschen“, Link wie oben
 
 | Datentyp | Nur kurz verarbeitet? | Nötig? | Zweck |
 | --- | --- | --- | --- |
@@ -113,7 +115,7 @@ lily is a voice call app. When the user starts a call and then switches to anoth
 | Sprachaufnahmen (Prompts, Sprachnachrichten) | Nein (bis zur Zustellung gespeichert) | Nein | App-Funktion |
 | Fotos (eigene Sticker) | Nein (bis zur Zustellung gespeichert) | Nein | App-Funktion |
 | Telefonnummer (Anmeldung per SMS oder im Chat geschickt) | Nein | Ja | App-Funktion, Kontoverwaltung, Betrugsprävention |
-| E-Mail-Adresse, Name, Nutzer-ID (Anmeldung mit Google) | Nein (nur ein Prüfwert der ID bleibt) | Nein | Kontoverwaltung |
+| E-Mail-Adresse, Name, Nutzer-ID (Anmeldung mit Google, Apple oder E-Mail) | Nein (nur ein Prüfwert der ID bleibt) | Ja | Kontoverwaltung |
 | Andere In-App-Nachrichten (Chat) | Nein (bis zur Zustellung gespeichert) | Nein | App-Funktion |
 | Andere von Nutzern erstellte Inhalte (Profiltexte, Meldungen) | Nein | Nein | App-Funktion, Sicherheit |
 | Geräte- oder andere IDs | Nein | Ja | Betrugsprävention, Sicherheit |
